@@ -3,8 +3,8 @@ shellEmulator: true
 trustPolicy: no-downgrade
 
 packages:
-  - playground
-  - examples/*
+  - .
+
 onlyBuiltDependencies:
   - '@vscode/vsce-sign'
   - esbuild

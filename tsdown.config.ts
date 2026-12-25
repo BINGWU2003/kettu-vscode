@@ -1,19 +1,11 @@
-import { execSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
-  entry: [
-    'src/index.ts',
-  ],
+  entry: ['src/index.ts'],
   format: ['cjs'],
-  shims: false,
+  clean: false,
   dts: false,
-  external: [
-    'vscode',
-  ],
-  hooks(hooks) {
-    hooks.hookOnce('build:prepare', () => {
-      execSync('nr update')
-    })
-  },
+  alias: { '@shared': resolve('upstream/kettu/src/shared') },
+  external: ['vscode'],
 })

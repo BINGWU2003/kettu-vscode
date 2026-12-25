@@ -1,32 +1,50 @@
-# ext-name
+# Kettu for VS Code
 
-<a href="https://marketplace.visualstudio.com/items?itemName=antfu.ext-name" target="__blank"><img src="https://badgen.net/vs-marketplace/v/antfu.ext-name?color=333&label=VS%20Code%20Marketplace" alt="Visual Studio Marketplace Version" /></a>
-<a href="https://kermanx.github.io/reactive-vscode/" target="__blank"><img src="https://img.shields.io/badge/made_with-reactive--vscode-%23007ACC?style=flat&labelColor=%23229863"  alt="Made with reactive-vscode" /></a>
+[简体中文](README.zh-CN.md) · [Development roadmap](docs/roadmap.md) · [Release guide](docs/maintenance.md)
 
-## Configurations
+Continue a [Kettu Desktop](https://github.com/KettuAI/Kettu) conversation in the VS Code sidebar or open it in an editor tab. Pair once and keep different conversations open in the two views.
 
-<!-- configs -->
+This is an independent community extension. It is not affiliated with or endorsed by KettuAI.
 
-**No data**
+## Connect to Kettu Desktop
 
-<!-- configs -->
+1. Install the extension in desktop VS Code 1.97 or later and open a trusted workspace. To install a local build, run `Extensions: Install from VSIX...`.
+2. Start Kettu Desktop on the same computer. Enable direct connections in its remote access settings and make sure the listener accepts loopback connections.
+3. Click Kettu in the activity bar or run `Kettu: Open in Editor`.
+4. Add a device in Kettu Desktop. Paste the full pairing link into either VS Code view, check the device details and approve it in Kettu Desktop.
+5. Open a project and choose an existing conversation. In a narrow sidebar, use the conversation drawer at the top left.
 
-## Commands
+Keep the pairing link private. A paired device can interact with coding agents and terminals on the host.
 
-<!-- commands -->
+## Manage your connection
 
-**No data**
+| Command or setting | What it does |
+| --- | --- |
+| `Kettu: Open Sidebar` | Focus the sidebar. |
+| `Kettu: Open in Editor` | Open or focus the editor tab. |
+| `kettu.port` | Use `0` to read the direct TCP port from the local desktop settings. Set a port explicitly for custom data directories or a local daemon. |
+| `Kettu: Reconnect` | Read the port again and reconnect after a configuration change. |
+| `Kettu: Forget Pairing` | Clear the current port's local credentials and return both views to pairing. Remove the device in Kettu Desktop to revoke access on the host. |
 
-<!-- commands -->
+Both views use one device identity per port, stored in VS Code SecretStorage. Each view has its own connection and screen lock. The pairing survives a window reload. Pairing a regular browser is separate.
 
-## Sponsors
+The extension connects only to `127.0.0.1`. If pairing fails, check the listener and port, then reconnect with a fresh full link. Remote hosts, relay connections and short codes are unsupported. Editor selections, file navigation, automatic workspace matching, Artifacts and remote desktop are outside this release.
 
-<p align="center">
-  <a href="https://cdn.jsdelivr.net/gh/antfu/static/sponsors.svg">
-    <img src='https://cdn.jsdelivr.net/gh/antfu/static/sponsors.png'/>
-  </a>
-</p>
+## Build from source
 
-## License
+Use Git, Node.js 24 and pnpm 10.27.0. The build uses the [pinned Kettu Web source](.kettu-release.json).
 
-[MIT](./LICENSE.md) License © 2022 [Anthony Fu](https://github.com/antfu)
+```sh
+pnpm install --frozen-lockfile
+pnpm setup:upstream
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm ext:package
+```
+
+Packaging builds the extension and checks the VSIX. Press F5 to launch an Extension Development Host. See the [maintenance guide](docs/maintenance.md) for desktop tests, upstream upgrades and release instructions.
+
+## Licensing
+
+The extension uses [AGPL-3.0-only](LICENSE.kettu). See the [template MIT notice](LICENSE.md) and [Kettu license exception](LICENSE-EXCEPTION). The bundled affectUI components have separate terms. Check redistribution rights for these components and brand assets before publishing a build. Fetch the upstream submodule to obtain the corresponding client source.

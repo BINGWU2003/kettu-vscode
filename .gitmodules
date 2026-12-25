@@ -1,0 +1,4 @@
+[submodule "upstream/kettu"]
+	path = upstream/kettu
+	url = https://github.com/KettuAI/Kettu.git
+	shallow = true

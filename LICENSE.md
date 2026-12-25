@@ -1,4 +1,11 @@
-MIT License
+# Kettu for VS Code
+
+This extension is distributed under AGPL-3.0-only. See [LICENSE.kettu](LICENSE.kettu)
+for the full text and [LICENSE-EXCEPTION](LICENSE-EXCEPTION) for the upstream
+exception and separate terms for affectUI. The MIT notice below applies to
+the original extension template.
+
+## Template MIT License
 
 Copyright (c) 2022 Anthony Fu <https://github.com/antfu>
 
