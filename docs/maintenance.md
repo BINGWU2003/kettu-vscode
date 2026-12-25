@@ -64,7 +64,7 @@ try {
 ## 日常发布
 
 1. 有用户可见的改动时运行 `pnpm changeset`，选择 `kettu-vscode`，用英文描述变化。修复选 patch，新能力选 minor，不兼容变更评估 major。将生成的 Markdown 随代码提交。纯内部维护可不加 Changeset。
-2. 合入 `master` 后，[CI](../.github/workflows/ci.yml) 在 Linux、Windows、macOS 上执行类型检查、测试和构建。Linux 还检查上游标签、运行 ESLint 并打包。通过后 Changesets 创建或更新 `changeset-release/master` 分支上的版本 PR。
+2. 普通 PR 和合入 `master` 后的日常 [CI](../.github/workflows/ci.yml) 在 Linux、Windows 上执行类型检查、测试和构建。Linux 还检查上游标签、运行 ESLint 并打包。主分支检查通过后 Changesets 创建或更新 `changeset-release/master` 分支上的版本 PR。为避免排队阻塞升版，macOS 只在合并版本 PR 后运行。
 3. 检查版本 PR 中的 `package.json`、`CHANGELOG.md` 和被消耗的 Changeset。完成上述清单后合并。无需手动改版本、打标签或发布 npm 包。
 4. 发布任务验证合并提交来自本仓库的版本分支、稳定版本递增且没有待发布条目。三平台检查通过后，将 Linux 检查过的 VSIX 上传至 [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases)。发布说明包含本次更新、上游标签和提交、VSIX 的 SHA256。
 5. 两个市场独立下载并校验同一份安装包。检查 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=BINGWU2003.kettu-vscode) 和 [Open VSX](https://open-vsx.org/extension/BINGWU2003/kettu-vscode) 的版本、安装和详情页。首次发布前链接可能尚不可用。
@@ -73,7 +73,7 @@ try {
 
 | 现象 | 处理方式 |
 | --- | --- |
-| 没有版本 PR | 确认 `pnpm changeset status` 有变更、三平台检查通过且 GitHub 允许 Actions 创建 PR。修复权限后重跑失败任务。 |
+| 没有版本 PR | 确认 `pnpm changeset status` 有变更、Linux 和 Windows 检查通过且 GitHub 允许 Actions 创建 PR。修复权限后重跑失败任务。 |
 | 版本检测失败 | 核对合并提交、来源分支、版本与未消费的 Changeset。直接改版本、回退版本或把版本 PR 的提交单独摘取到主分支均不能发版。 |
 | 一个市场失败 | 修复对应 OIDC 策略或 `OVSX_PAT` 后，在原运行中选择 `Re-run failed jobs`。缺失令牌会明确失败。已发布的相同版本会跳过。 |
 | 整次运行重试 | 如果标签已存在，只复用同一提交的正式 Release 和已记录校验值的原始附件。即使重新构建产生不同字节，也不会覆盖原包。 |
