@@ -46,7 +46,7 @@ jobs:
         run: pnpm build
       - if: runner.os == 'Linux'
         run: pnpm ext:package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux' && inputs.version != ''
         with:
           name: checked-vsix
