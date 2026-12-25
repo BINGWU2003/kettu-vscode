@@ -1,90 +1,55 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
-
   pull_request:
-    branches:
-      - main
+    branches: [master]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-
-      - name: Set node
-        uses: actions/setup-node@v3
-        with:
-          node-version: lts/*
-          cache: pnpm
-
-      - name: Setup
-        run: npm i -g @antfu/ni
-
-      - name: Install
-        run: nci
-
-      - name: Lint
-        run: nr lint
-
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-
-      - name: Set node
-        uses: actions/setup-node@v3
-        with:
-          node-version: lts/*
-          cache: pnpm
-
-      - name: Setup
-        run: npm i -g @antfu/ni
-
-      - name: Install
-        run: nci
-
-      - name: Typecheck
-        run: nr typecheck
-
-  test:
-    runs-on: ${{ matrix.os }}
-
+  verify:
     strategy:
-      matrix:
-        node: [lts/*]
-        os: [ubuntu-latest, windows-latest, macos-latest]
       fail-fast: false
-
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-
-      - name: Set node version to ${{ matrix.node }}
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v5
         with:
-          node-version: ${{ matrix.node }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
           cache: pnpm
-
-      - name: Setup
-        run: npm i -g @antfu/ni
-
-      - name: Install
-        run: nci
-
-      - name: Build
-        run: nr build
-
-      - name: Test
-        run: nr test
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm setup:upstream
+      - name: Check upstream tag against the pinned commit
+        if: runner.os == 'Linux'
+        run: |
+          tag=$(jq -er .tag .kettu-release.json)
+          commit=$(jq -er .commit .kettu-release.json)
+          git -C upstream/kettu fetch --depth=1 origin "refs/tags/$tag"
+          test "$(git -C upstream/kettu rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
+      - if: runner.os == 'Linux'
+        run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - if: runner.os != 'Linux'
+        run: pnpm build
+      - if: runner.os == 'Linux'
+        run: pnpm ext:package
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && inputs.version != ''
+        with:
+          name: checked-vsix
+          path: kettu-vscode-${{ inputs.version }}.vsix
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true

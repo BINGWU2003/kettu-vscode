@@ -1,45 +1,172 @@
-name: Publish Extension
+name: Version and publish Kettu for VS Code
 
 on:
   push:
-    tags:
-      - v*
+    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
-  publish-extension:
-    permissions:
-      id-token: write
-      contents: write
-      actions: write
-
+  detect:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.detect.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Set node
-        uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
-          node-version: lts/*
+          node-version: 24
+          package-manager-cache: false
+      - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/release.mjs
+
+  checks:
+    needs: detect
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.detect.outputs.version }}
+
+  version:
+    needs: [detect, checks]
+    if: needs.detect.outputs.version == ''
+    runs-on: ubuntu-latest
+    concurrency: changesets-master
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
           cache: pnpm
-
-      - run: npx changelogithub
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Skip outdated runs when master has advanced
+        id: head
         env:
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          echo "sha=$current" >> "$GITHUB_OUTPUT"
+      - uses: changesets/action@v2
+        if: steps.head.outputs.sha == github.sha
+        with:
+          version-script: pnpm version:packages
+          pr-title: 'chore: release Kettu for VS Code'
+          commit-message: 'chore: version Kettu for VS Code'
+          create-github-releases: false
+          push-git-tags: false
 
-      - run: pnpm install
-
-      - name: Generate .vsix file
-        run: pnpm package
-
-      - name: Publish Extension
-        run: npx vsxpub --no-dependencies
+  release:
+    needs: [detect, checks]
+    if: needs.detect.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ needs.detect.outputs.version }}
+    outputs:
+      version: ${{ needs.detect.outputs.version }}
+      sha256: ${{ steps.publish.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-vsix
+      - name: Create or reuse the release for this commit
+        id: publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VSCE_PAT: ${{secrets.VSCE_PAT}}
-          OVSX_PAT: ${{secrets.OVSX_PAT}}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          vsix="kettu-vscode-$VERSION.vsix"
+          node scripts/release.mjs notes > notes.md
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$GITHUB_SHA"
+            gh release view "$tag" --json body,isDraft,isPrerelease > release.json
+            jq -e '(.isDraft or .isPrerelease) | not' release.json
+            sha=$(jq -r .body release.json | sed -nE 's/^SHA256: ([0-9a-f]{64})$/\1/p')
+            [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+            gh release download "$tag" --pattern "$vsix" --dir original
+            echo "$sha  original/$vsix" | sha256sum --check
+          else
+            sha=$(sha256sum "$vsix" | cut -d ' ' -f 1)
+            printf '\nSHA256: %s\n' "$sha" >> notes.md
+            gh release create "$tag" "$vsix" --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+          fi
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+  marketplace:
+    name: Visual Studio Marketplace
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - &checkout
+          uses: actions/checkout@v5
+          with:
+            persist-credentials: false
+      - &pnpm
+          uses: pnpm/action-setup@v6
+      - &node
+          uses: actions/setup-node@v5
+          with:
+            node-version: 24
+            cache: pnpm
+      - &install
+          run: pnpm install --frozen-lockfile --ignore-scripts
+      - &download
+          name: Download and verify the original VSIX
+          env:
+            GH_TOKEN: ${{ github.token }}
+            SHA256: ${{ needs.release.outputs.sha256 }}
+            VERSION: ${{ needs.release.outputs.version }}
+          run: |
+            vsix="kettu-vscode-$VERSION.vsix"
+            gh release download "v$VERSION" --pattern "$vsix"
+            echo "$SHA256  $vsix" | sha256sum --check
+            pnpm check:vsix
+            echo "VSIX=$vsix" >> "$GITHUB_ENV"
+      - run: pnpm exec vsce publish --packagePath "$VSIX" --oidc --skip-duplicate
+
+  open-vsx:
+    name: Eclipse Open VSX
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *download
+      - name: Publish VSIX to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [[ -z "$OVSX_PAT" ]]; then
+            echo "::error::Configure the OVSX_PAT repository secret and re-run this job."
+            exit 1
+          fi
+          pnpm exec ovsx publish "$VSIX" --skip-duplicate
