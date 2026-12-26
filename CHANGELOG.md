@@ -1,5 +1,16 @@
 # kettu-vscode
 
+## 0.3.0
+
+### Minor Changes
+
+- 077043b: Rediscover local desktop ports on disconnect, restore exact code selections from draft references, and add workspace-only file navigation. Choose among matching projects, add any local folder, configure automatic project addition, and reference the current line from the editor context menu.
+
+### Patch Changes
+
+- 077043b: Show extension, embedded Web, upstream commit and connected Desktop versions in Connection Status. Copy a diagnostic report from the status menu or Command Palette, including when no view is open.
+- 077043b: Show a connecting status during startup to avoid false offline warnings. Capture selections immediately and cancel pending references if the target view reloads, closes, or switches sessions. Validate Webview messages and discard stale replies.
+
 ## 0.2.1
 
 ### Patch Changes
