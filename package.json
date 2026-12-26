@@ -78,6 +78,18 @@
         "icon": "$(go-to-file)"
       },
       {
+        "command": "kettu.reference",
+        "title": "Kettu: Reference File or Selection"
+      },
+      {
+        "command": "kettu.addWorkspace",
+        "title": "Kettu: Add Workspace to Kettu"
+      },
+      {
+        "command": "kettu.status",
+        "title": "Kettu: Connection Status"
+      },
+      {
         "command": "kettu.forget",
         "title": "Kettu: Forget Pairing"
       },
@@ -85,6 +97,14 @@
         "command": "kettu.reload",
         "title": "Kettu: Reconnect",
         "icon": "$(refresh)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "kettu.reference",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "editorTextFocus"
       }
     ],
     "menus": {
@@ -99,6 +119,20 @@
           "when": "view == kettu.sidebar",
           "group": "navigation@1"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "kettu.reference",
+          "when": "editorTextFocus",
+          "group": "kettu@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "kettu.reference",
+          "when": "resourceScheme == file",
+          "group": "kettu@1"
+        }
       ]
     },
     "configuration": {
@@ -111,6 +145,20 @@
           "scope": "machine",
           "default": 0,
           "description": "Local Kettu direct TCP port on 127.0.0.1. Use 0 to read the Kettu desktop settings."
+        },
+        "kettu.fileOpenMode": {
+          "type": "string",
+          "enum": [
+            "vscode",
+            "kettu"
+          ],
+          "default": "vscode",
+          "description": "Where to open clicked file links, draft code references, and diffs from Kettu."
+        },
+        "kettu.autoOpenWorkspace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically match the open VS Code workspace or Git worktree to Kettu projects and sessions."
         }
       }
     }

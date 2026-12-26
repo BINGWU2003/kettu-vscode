@@ -16,19 +16,24 @@ This is an independent community extension. It is not affiliated with or endorse
 
 Keep the pairing link private. A paired device can interact with coding agents and terminals on the host.
 
-## Manage your connection
+## Commands and settings
 
 | Command or setting | What it does |
 | --- | --- |
 | `Kettu: Open Sidebar` | Focus the sidebar. |
 | `Kettu: Open in Editor` | Open or focus the editor tab. |
+| `Kettu: Reference File or Selection` | Insert the active editor selection (including unsaved edits), active file, or Explorer multi-selection into the most recently focused Kettu composer (`Ctrl+Alt+L` / `Cmd+Alt+L`). Supports single-step undo and never auto-sends. |
+| `Kettu: Add Workspace to Kettu` | Manually add an open VS Code workspace folder to Kettu projects. |
+| `Kettu: Connection Status` | Inspect local connection diagnostics (desktop offline, direct disabled, port unreachable, revoked pairing, credentials error, version mismatch) and run quick actions. |
 | `kettu.port` | Use `0` to read the direct TCP port from the local desktop settings. Set a port explicitly for custom data directories or a local daemon. |
+| `kettu.fileOpenMode` | Open clicked file links, draft references, and diffs natively in VS Code (`vscode`, default, with outside-workspace confirmation and fallback) or inside Kettu (`kettu`). |
+| `kettu.autoOpenWorkspace` | Automatically match open VS Code workspaces and Git worktrees to Kettu projects and sessions (`true` by default; never interrupts manual navigation or existing drafts). |
 | `Kettu: Reconnect` | Read the port again and reconnect after a configuration change. |
 | `Kettu: Forget Pairing` | Clear the current port's local credentials and return both views to pairing. Remove the device in Kettu Desktop to revoke access on the host. |
 
 Both views use one device identity per port, stored in VS Code SecretStorage. Each view has its own connection and screen lock. The pairing survives a window reload. Pairing a regular browser is separate.
 
-The extension connects only to `127.0.0.1`. If pairing fails, check the listener and port, then reconnect with a fresh full link. Remote hosts, relay connections and short codes are unsupported. Editor selections, file navigation, automatic workspace matching, Artifacts and remote desktop are outside this release.
+The extension connects only to `127.0.0.1`. If pairing fails, check the status bar indicator or run `Kettu: Connection Status`, then reconnect with a fresh full link if needed. Remote hosts, relay connections, short codes, Artifacts and remote desktop are outside this release.
 
 ## Build from source
 

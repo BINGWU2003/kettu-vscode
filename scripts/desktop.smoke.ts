@@ -33,9 +33,14 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
   const agent = await startTestHost({ userDataPath: join(dir, 'host') })
   const desktop = agent.connect()
   await desktop.request('projects.add', { path: agent.project })
+  await writeFile(join(agent.project, 'sample.ts'), 'export const initial = true\nexport const second = 2\n', 'utf8')
+  await writeFile(join(agent.project, 'other.ts'), 'export const other = true\n', 'utf8')
   const session = await desktop.request('sessions.create', { agentId: 'fake-agent', projectPath: agent.project })
   await desktop.open(session.id)
   await desktop.request('sessions.rename', { sessionId: session.id, title: 'VSCodeSmoke' })
+  const sessionB = await desktop.request('sessions.create', { agentId: 'fake-agent', projectPath: agent.project })
+  await desktop.open(sessionB.id)
+  await desktop.request('sessions.rename', { sessionId: sessionB.id, title: 'VSCodeSmokeB' })
   const log = () => {}
   const devices = await DeviceStore.load(dir, log)
   const activity = await ActivityLog.load(dir, log)
@@ -132,6 +137,8 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
     expect([...connectedDevices]).toEqual([devices.list()[0].id])
     expect(desktop.entries(session.id).some(e => e.kind === 'turn_end')).toBe(true)
     expect(desktop.replicas.get(session.id)!.batches).toBeGreaterThan(1)
+    // Referencing code into sessionB must never auto-send or enqueue a turn.
+    expect(desktop.entries(sessionB.id).some(e => e.kind === 'turn_end')).toBe(false)
   }
   finally {
     app.kill()

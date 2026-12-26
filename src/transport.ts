@@ -4,7 +4,12 @@ import { streamTransport } from '../upstream/kettu/src/remote-host/stream-transp
 
 type Post = (message: unknown) => PromiseLike<boolean>
 
-export function createTransportBridge(channel: string, port: number, post: Post) {
+export function createTransportBridge(
+  channel: string,
+  port: number,
+  post: Post,
+  onError?: (code: string) => void,
+) {
   const connections = new Map<number, { socket: Socket, transport: ReturnType<typeof streamTransport> }>()
   const send = (id: number, type: string, data?: ArrayBuffer, bytes?: number) => {
     const socket = connections.get(id)?.socket
@@ -29,7 +34,14 @@ export function createTransportBridge(channel: string, port: number, post: Post)
       const transport = streamTransport(socket)
       connections.set(id, { socket, transport })
       socket.setNoDelay()
-      socket.setTimeout(8000, () => socket.destroy())
+      socket.setTimeout(8000, () => {
+        onError?.('ETIMEDOUT')
+        socket.destroy()
+      })
+      socket.on('error', (error: NodeJS.ErrnoException) => {
+        if (error?.code)
+          onError?.(error.code)
+      })
       socket.once('connect', () => {
         socket.setTimeout(0)
         send(id, 'connected')
