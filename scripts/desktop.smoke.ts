@@ -67,7 +67,7 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
     pairing,
     staticKey,
     log,
-    host: { name: 'SmokeHost', platform: process.platform, version: '0.1.108' },
+    host: { name: 'SmokeHost', platform: process.platform, version: '0.1.109' },
     uploads: join(dir, 'uploads'),
     changed: () => {},
     // The in-process harness has no Electron main to answer desktop preference reads.
@@ -76,7 +76,7 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
         case 'settings.get':
           return { result: hostSettingsPart(DEFAULT_SETTINGS) }
         case 'host.info':
-          return { result: { name: 'SmokeHost', version: '0.1.108', system: process.platform, userDataPath: dir, isPackaged: false } }
+          return { result: { name: 'SmokeHost', version: '0.1.109', system: process.platform, userDataPath: dir, isPackaged: false } }
         case 'themes.get':
           return { result: { installed: [], failed: [] } }
         case 'remote.status':
