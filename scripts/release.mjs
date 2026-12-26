@@ -36,7 +36,7 @@ export function releaseNotes(changelog, version, pin) {
 
 function detect() {
   const { BEFORE, GITHUB_OUTPUT, GITHUB_REPOSITORY, GITHUB_SHA } = process.env
-  if (/^0+$/.test(BEFORE))
+  if (!BEFORE || /^0+$/.test(BEFORE))
     return
   const previous = JSON.parse(run('git', 'show', `${BEFORE}:package.json`))
   const current = JSON.parse(readFileSync('package.json', 'utf8'))

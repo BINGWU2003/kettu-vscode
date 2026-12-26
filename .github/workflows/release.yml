@@ -3,6 +3,7 @@ name: Version and publish Kettu for VS Code
 on:
   push:
     branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   verify:
+    concurrency:
+      group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}-${{ matrix.os }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
