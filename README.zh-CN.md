@@ -14,6 +14,18 @@
 
 插件从 Kettu 的用户设置读取直连端口。自定义数据目录或本机 Daemon 可手动设置 `kettu.port`。默认值 `0` 表示自动检测。连接只发往 `127.0.0.1`，请使用完整的本机配对链接。暂不支持远程主机、中继和短码兑换。
 
+### 编辑器集成、工作区匹配与状态诊断
+
+| 命令或设置 | 说明 |
+| --- | --- |
+| `Kettu: Open Sidebar` / `Kettu: Open in Editor` | 打开或聚焦侧边栏与编辑器标签页视图。 |
+| `Kettu: Reference File or Selection`（`Ctrl+Alt+L` / `Cmd+Alt+L`） | 将当前选区（含未保存修改）或文件/资源管理器多选引用插入最近聚焦的 Kettu 会话草稿，支持单步撤销且不自动发送。 |
+| `Kettu: Add Workspace to Kettu` | 手动将当前工作区目录添加到 Kettu 项目列表并切换过去。 |
+| `Kettu: Connection Status` | 查看本机连接诊断状态（桌面端未启动、直连关闭、端口不可达、配对失效、凭据不可用、版本不兼容）并执行快捷操作。 |
+| `kettu.port` | 本机直连 TCP 端口，`0` 表示自动读取 Kettu Desktop 设置。 |
+| `kettu.fileOpenMode` | 点击 Kettu 中文件链接、草稿代码引用与 Diff 时的打开方式，默认 `vscode`（优先原生打开，工作区外路径弹确认，无法定位则回退），可选 `kettu`。 |
+| `kettu.autoOpenWorkspace` | 连接后是否按当前 VS Code 工作区与 Git Worktree 自动定位 Kettu 项目或会话（默认 `true`，不打断手动切换或已有草稿）。 |
+
 ### 共享配对
 
 侧边栏和编辑器标签页使用同一个设备身份，各自建立连接，可同时查看不同会话。插件按本机直连端口将设备凭据保存在 VS Code SecretStorage 中。重载后会自动恢复。切换端口后可运行 `Kettu: Reconnect` 重新读取配置。外部浏览器的配对独立于插件。
@@ -47,7 +59,7 @@ pnpm test:desktop
 
 上游由 `.kettu-release.json` 和 `upstream/kettu` 子模块锁定。构建脚本通过上游 Vite 配置加载原版 React 组件、状态管理、配对流程和 HostLink。只在构建时替换 Web 入口中的环境相关代码，保留子模块工作区。Webview 与扩展宿主通过二进制消息传输加密帧，宿主使用上游 TCP 帧处理代码。
 
-第一阶段面向本机聊天。插件页面沙箱和媒体 Service Worker 未启用，媒体使用上游 Blob 回退逻辑。Artifacts、远程桌面、文件跳转、工作区自动匹配和选区引用尚未适配。
+第一阶段至第三阶段核心能力已接入，包含本机聊天、编辑器选区/文件引用与跳转/原生 Diff、工作区与 Git Worktree 自动匹配，以及连接状态栏诊断。插件页面沙箱和媒体 Service Worker 未启用，媒体使用上游 Blob 回退逻辑；Artifacts、远程桌面与中继连接尚未适配。
 
 ## 许可
 

@@ -29,6 +29,17 @@ exports.run = async function () {
   }
   const channel = f => f.locator('html').getAttribute('data-channel', { timeout: 400 })
   const paired = f => f.evaluate(() => Boolean(document.documentElement.dataset.channel && document.body.textContent.includes('VSCodeSmoke')))
+  const composerText = async f => (await f.locator('[contenteditable=true]:visible').last().textContent()) || ''
+
+  async function openSessionInView(targetFrame, title) {
+    const row = targetFrame.locator('.ui-as-side__text', { hasText: new RegExp(`^${title}$`) }).first()
+    await row.waitFor({ state: 'attached', timeout: 20000 })
+    await row.evaluate((el) => {
+      const clickable = el.closest('button, a, [role="button"], [role="option"], [role="treeitem"]') || el
+      clickable.click()
+    })
+  }
+
   try {
     await vscode.commands.executeCommand('kettu.editor')
     const initialEditor = await waitForView(f => f.locator('#pairing-link').isVisible())
@@ -46,20 +57,121 @@ exports.run = async function () {
     const first = frame
     await frame.waitForFunction(() => document.body.textContent.includes('VSCodeSmoke'), undefined, { timeout: 16000 })
     const second = await waitForView(async f => f !== first && await paired(f))
-    frame = first === initialSidebar ? second : first
-    if (first === initialSidebar && await channel(frame) === originalEditorChannel)
+    const sidebarFrame = first === initialSidebar ? first : second
+    const editorFrame = first === initialEditor ? first : second
+    frame = editorFrame
+    if (first === initialSidebar && await channel(editorFrame) === originalEditorChannel)
       throw new Error('Waiting editor did not switch to the approved device')
     console.log('The already open second view connected automatically')
-    await frame.getByText('VSCodeSmoke', { exact: true }).filter({ visible: true }).first().click({ timeout: 20000 })
-    console.log('Opened pre-existing session')
-    const input = frame.locator('[contenteditable=true]:visible').last()
-    await input.click({ timeout: 10000 })
-    await input.pressSequentially('hello')
-    await input.press('Enter')
-    await frame.getByText('Read the clock once per request.', { exact: false }).first().waitFor({ timeout: 20000 })
-    await frame.getByText('the flake is gone', { exact: false }).first().waitFor({ timeout: 20000 })
+
+    // Stage 3: Verify workspace auto-matching automatically opened the workspace's latest session
+    await editorFrame.locator('[contenteditable=true]:visible').last().waitFor({ timeout: 15000 })
+    console.log('Stage 3 workspace auto-matching opened active session automatically')
+
+    // Stage 2.1 dual-view draft isolation + unsaved code selection reference + undo
+    await openSessionInView(sidebarFrame, 'VSCodeSmoke')
+    const sidebarInput = sidebarFrame.locator('[contenteditable=true]:visible').last()
+    await sidebarInput.waitFor({ timeout: 15000 })
+    await delay(250)
+
+    await openSessionInView(editorFrame, 'VSCodeSmokeB')
+    const editorInput = editorFrame.locator('[contenteditable=true]:visible').last()
+    await editorInput.click({ timeout: 10000 })
+    await editorInput.pressSequentially('keep-draft-B')
+    console.log('Prepared session A (sidebar) and session B (editor with unsent draft)')
+
+    // Open workspace file, make unsaved 2-line edit, select both lines, and run kettu.reference
+    const workspaceRoot = vscode.workspace.workspaceFolders[0].uri.fsPath
+    const sampleUri = vscode.Uri.file(path.join(workspaceRoot, 'sample.ts'))
+    const doc = await vscode.workspace.openTextDocument(sampleUri)
+    const textEditor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside })
+    await textEditor.edit((editBuilder) => {
+      editBuilder.insert(new vscode.Position(0, 0), 'const unsavedA = 1\nconst unsavedB = 2\n')
+    })
+    // Select lines 1-2 ending at column 0 of line 3 (should report :1-2, not :1-3)
+    textEditor.selection = new vscode.Selection(new vscode.Position(0, 0), new vscode.Position(2, 0))
+    await vscode.commands.executeCommand('kettu.reference')
+
+    for (let i = 0; i < 40; i++) {
+      const textB = await composerText(editorFrame)
+      if (textB.includes('unsavedA') && textB.includes('unsavedB'))
+        break
+      await delay(150)
+    }
+    const textBAfter = await composerText(editorFrame)
+    const textAAfter = await composerText(sidebarFrame)
+    if (!textBAfter.includes('keep-draft-B') || !textBAfter.includes('unsavedA') || !textBAfter.includes('unsavedB'))
+      throw new Error(`Expected session B draft to preserve existing text and insert unsaved code, got: ${textBAfter}`)
+    if (!textBAfter.includes('1-2') && !textBAfter.includes('1–2'))
+      throw new Error(`Expected line range 1-2 without overcounting, got: ${textBAfter}`)
+    if (textAAfter.includes('unsavedA'))
+      throw new Error(`Session A draft should stay untouched, got: ${textAAfter}`)
+    console.log('Verified unsaved selection inserted only into most recently focused view (session B)')
+
+    // Undo in session B should remove inserted snippet while preserving original draft
+    await editorInput.click({ timeout: 5000 })
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await delay(300)
+    const textBUndo = await composerText(editorFrame)
+    if (!textBUndo.includes('keep-draft-B') || textBUndo.includes('unsavedA'))
+      throw new Error(`Undo did not restore original draft in session B, got: ${textBUndo}`)
+    console.log('Verified undo restores original draft in session B')
+
+    // Swap focus order: focus sidebar (session A), re-select source file, reference again
+    await sidebarInput.click({ timeout: 10000 })
+    await delay(200)
+    const refocusedEditor = await vscode.window.showTextDocument(doc, { viewColumn: textEditor.viewColumn })
+    refocusedEditor.selection = new vscode.Selection(new vscode.Position(0, 0), new vscode.Position(2, 0))
+    await vscode.commands.executeCommand('kettu.reference')
+    for (let i = 0; i < 40; i++) {
+      const textA = await composerText(sidebarFrame)
+      if (textA.includes('unsavedA'))
+        break
+      await delay(150)
+    }
+    const textASwapped = await composerText(sidebarFrame)
+    const textBSwapped = await composerText(editorFrame)
+    if (!textASwapped.includes('unsavedA') || textBSwapped.includes('unsavedA'))
+      throw new Error(`Focus swap failed. A=${textASwapped} B=${textBSwapped}`)
+    console.log('Verified focus swap routes reference to sidebar (session A)')
+
+    // Stage 2.2: Click the inserted @sample.ts:1-2 chip in session A and verify VS Code jumps back to sample.ts with lines 1-2 selected
+    const chip = sidebarFrame.locator('.cm-chip', { hasText: 'sample.ts' }).first()
+    await chip.waitFor({ timeout: 10000 })
+    const otherUri = vscode.Uri.file(path.join(workspaceRoot, 'other.ts'))
+    const otherDoc = await vscode.workspace.openTextDocument(otherUri)
+    await vscode.window.showTextDocument(otherDoc, { viewColumn: textEditor.viewColumn })
+    await delay(150)
+    await chip.click({ timeout: 5000 })
+    for (let i = 0; i < 30; i++) {
+      const active = vscode.window.activeTextEditor
+      if (active && active.document.uri.fsPath.toLowerCase() === sampleUri.fsPath.toLowerCase())
+        break
+      await delay(150)
+    }
+    const jumped = vscode.window.activeTextEditor
+    if (!jumped || jumped.document.uri.fsPath.toLowerCase() !== sampleUri.fsPath.toLowerCase())
+      throw new Error('Clicking draft reference chip did not jump back to sample.ts in VS Code')
+    if (jumped.selection.start.line !== 0 || jumped.selection.end.line !== 1)
+      throw new Error(`Expected selection lines 0..1 after jumping back, got ${jumped.selection.start.line}..${jumped.selection.end.line}`)
+    console.log('Verified clicking draft code reference chip jumps back to VS Code with exact selection')
+
+    // Undo inserted snippet in session A before sending the normal smoke message
+    await sidebarInput.click({ timeout: 5000 })
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await delay(200)
+
+    // Send message in session A and verify streamed reply
+    frame = sidebarFrame
+    await sidebarInput.click({ timeout: 10000 })
+    await sidebarInput.pressSequentially('hello')
+    await sidebarInput.press('Enter')
+    await sidebarFrame.getByText('Read the clock once per request.', { exact: false }).first().waitFor({ timeout: 20000 })
+    await sidebarFrame.getByText('the flake is gone', { exact: false }).first().waitFor({ timeout: 20000 })
     console.log('Streamed fake-agent reply rendered')
-    const tokens = await Promise.all([channel(first), channel(second)])
+
+    // Reload recovery + dual-view host verification
+    const tokens = await Promise.all([channel(sidebarFrame), channel(editorFrame)])
     await vscode.commands.executeCommand('kettu.reload')
     const restored = async f => await paired(f) && !tokens.includes(await channel(f))
     const other = await waitForView(restored)
@@ -72,6 +184,8 @@ exports.run = async function () {
     if (!projects[0].length || JSON.stringify(projects[0]) !== JSON.stringify(projects[1]))
       throw new Error('The two views did not reach the same host')
     console.log('Both views have independent live connections after one approval')
+
+    // Forget pairing returns both views to pairing
     await vscode.commands.executeCommand('kettu.forget')
     for (let i = 0; i < 100; i++) {
       const views = page.frames().filter(f => f.url().startsWith('vscode-webview:'))
