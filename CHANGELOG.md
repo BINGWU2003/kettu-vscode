@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.3.4
+
+### Patch Changes
+
+- 7b8fbb0: Move **Open in Editor** after **Reload** in the sidebar toolbar and use the `open-preview` icon.
+
 ## 0.3.3
 
 ### Patch Changes
