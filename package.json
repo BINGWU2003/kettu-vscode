@@ -3,7 +3,7 @@
   "name": "kettu-vscode",
   "displayName": "Kettu for VS Code",
   "type": "module",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "packageManager": "pnpm@10.27.0",
   "description": "Chat with your local Kettu Desktop agents in the VS Code sidebar or editor. Pair once across both views. Independent community extension.",
