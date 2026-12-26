@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.3.2
+
+### Patch Changes
+
+- 70f6ecc: Change the default code reference shortcut from `Alt+L` to `Alt+J` (`Option+J` on macOS) to avoid chord conflicts with extensions such as Live Server.
+
 ## 0.3.1
 
 ### Patch Changes
