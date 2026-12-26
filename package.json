@@ -117,8 +117,8 @@
     "keybindings": [
       {
         "command": "kettu.reference",
-        "key": "alt+l",
-        "mac": "alt+l",
+        "key": "alt+j",
+        "mac": "alt+j",
         "when": "editorTextFocus && resourceScheme == file && config.kettu.enableReferenceShortcut"
       }
     ],
