@@ -77,7 +77,7 @@
       {
         "command": "kettu.editor",
         "title": "Kettu: Open in Editor",
-        "icon": "$(go-to-file)"
+        "icon": "$(open-preview)"
       },
       {
         "command": "kettu.reference",
@@ -121,11 +121,6 @@
     "menus": {
       "view/title": [
         {
-          "command": "kettu.editor",
-          "when": "view == kettu.sidebar",
-          "group": "navigation@0"
-        },
-        {
           "command": "kettu.addProject",
           "when": "view == kettu.sidebar",
           "group": "navigation@1"
@@ -134,6 +129,11 @@
           "command": "kettu.reload",
           "when": "view == kettu.sidebar",
           "group": "navigation@2"
+        },
+        {
+          "command": "kettu.editor",
+          "when": "view == kettu.sidebar",
+          "group": "navigation@3"
         }
       ],
       "editor/context": [
