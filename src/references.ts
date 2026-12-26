@@ -176,60 +176,56 @@ export function isBinaryBuffer(buffer: Uint8Array): boolean {
   return suspicious / sampleLength > 0.1
 }
 
-export type SnippetLocationResult
-  = | { status: 'exact', startLine: number, endLine: number }
-    | { status: 'relocated', startLine: number, endLine: number }
-    | { status: 'ambiguous', count: number }
-    | { status: 'not_found' }
+export interface ReferenceSnapshot {
+  fsPath: string
+  startLine: number
+  startColumn: number
+  endLine: number
+  text: string
+}
 
-/**
- * Verifies whether `expectedText` still lives at `startLine..endLine` in `documentText`.
- * If the file changed, searches for a unique exact match across the document; returns
- * `ambiguous` or `not_found` when it cannot be uniquely located (so caller falls back to Kettu preview).
- */
+/** VS Code columns and JavaScript string offsets are both UTF-16 code units. */
 export function locateSnippetInDocument(
   documentText: string,
   startLine: number,
   endLine: number,
   expectedText: string,
-): SnippetLocationResult {
-  const docNormalized = normalizeLineEndings(documentText)
-  const expected = normalizeLineEndings(expectedText).replace(/\n$/, '')
-  if (!expected)
-    return { status: 'exact', startLine, endLine }
+  startColumn = 0,
+) {
+  const doc = normalizeLineEndings(documentText)
+  const expected = normalizeLineEndings(expectedText)
+  const parts = expected.split('\n')
+  const last = parts.at(-1)!
+  if (!expected || endLine !== startLine + parts.length - 1 - Number(expected.endsWith('\n')))
+    return { status: 'not_found' } as const
 
-  const lines = docNormalized.split('\n')
-  const clampedStart = Math.max(1, startLine)
-  const clampedEnd = Math.min(lines.length, Math.max(clampedStart, endLine))
-  const currentSlice = lines.slice(clampedStart - 1, clampedEnd).join('\n')
-  if (currentSlice === expected || currentSlice.includes(expected)) {
-    return { status: 'exact', startLine: clampedStart, endLine: clampedEnd }
+  function located(status: 'exact' | 'relocated', line: number, column: number) {
+    return {
+      status,
+      startLine: line,
+      startColumn: column,
+      endLine: line + parts.length - 1,
+      endColumn: parts.length === 1 ? column + last.length : last.length,
+    }
   }
 
-  // Search full document for exact occurrences
-  const offsets: number[] = []
-  let fromIndex = 0
-  while (fromIndex <= docNormalized.length) {
-    const found = docNormalized.indexOf(expected, fromIndex)
-    if (found < 0)
+  let offset = 0
+  for (let line = 1; line < startLine; line++) {
+    offset = doc.indexOf('\n', offset) + 1
+    if (!offset)
       break
-    offsets.push(found)
-    if (offsets.length > 1)
-      break
-    fromIndex = found + 1
+  }
+  const lineEnd = doc.indexOf('\n', offset)
+  if ((startLine === 1 || offset > 0) && offset + startColumn <= (lineEnd < 0 ? doc.length : lineEnd)
+    && doc.startsWith(expected, offset + startColumn)) {
+    return located('exact', startLine, startColumn)
   }
 
-  if (offsets.length === 0)
-    return { status: 'not_found' }
-  if (offsets.length > 1)
-    return { status: 'ambiguous', count: offsets.length }
-
-  const startOffset = offsets[0]!
-  const lineStart = docNormalized.slice(0, startOffset).split('\n').length
-  const lineCount = expected.split('\n').length
-  return {
-    status: 'relocated',
-    startLine: lineStart,
-    endLine: lineStart + lineCount - 1,
-  }
+  const first = doc.indexOf(expected)
+  if (first < 0)
+    return { status: 'not_found' } as const
+  if (doc.includes(expected, first + 1))
+    return { status: 'ambiguous', count: 2 } as const
+  const prefix = doc.slice(0, first)
+  return located('relocated', prefix.split('\n').length, first - prefix.lastIndexOf('\n') - 1)
 }

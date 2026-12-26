@@ -68,6 +68,24 @@ exports.run = async function () {
     await editorFrame.locator('[contenteditable=true]:visible').last().waitFor({ timeout: 15000 })
     console.log('Stage 3 workspace auto-matching opened active session automatically')
 
+    // Check the installed bundle's metadata and the connected test host without writing to the system clipboard.
+    const extension = vscode.extensions.getExtension('BINGWU2003.kettu-vscode')
+    const build = JSON.parse(fs.readFileSync(path.join(extension.extensionPath, 'dist/web/upstream.json'), 'utf8'))
+    const release = JSON.parse(fs.readFileSync(path.join(__dirname, '../.kettu-release.json'), 'utf8'))
+    const menu = vscode.commands.executeCommand('kettu.status')
+    const detail = page.locator('.quick-input-widget:visible .quick-input-list').getByText(build.commit.slice(0, 8), { exact: false }).first()
+    try {
+      const versions = await detail.textContent({ timeout: 6000 })
+      const [embedded, desktop] = (versions || '').split(build.commit.slice(0, 8))
+      if (!embedded.includes(extension.packageJSON.version) || !embedded.includes(build.tag) || !desktop?.includes(release.tag.slice(1)))
+        throw new Error(`Unexpected Kettu versions: ${versions}`)
+      console.log('Verified installed extension, embedded Web commit and connected Desktop versions')
+    }
+    finally {
+      await page.keyboard.press('Escape')
+      await menu
+    }
+
     // Stage 2.1 dual-view draft isolation + unsaved code selection reference + undo
     await openSessionInView(sidebarFrame, 'VSCodeSmoke')
     const sidebarInput = sidebarFrame.locator('[contenteditable=true]:visible').last()
@@ -121,7 +139,7 @@ exports.run = async function () {
     await sidebarInput.click({ timeout: 10000 })
     await delay(200)
     const refocusedEditor = await vscode.window.showTextDocument(doc, { viewColumn: textEditor.viewColumn })
-    refocusedEditor.selection = new vscode.Selection(new vscode.Position(0, 0), new vscode.Position(2, 0))
+    refocusedEditor.selection = new vscode.Selection(new vscode.Position(0, 6), new vscode.Position(1, 14))
     await vscode.commands.executeCommand('kettu.reference')
     for (let i = 0; i < 40; i++) {
       const textA = await composerText(sidebarFrame)
@@ -152,8 +170,8 @@ exports.run = async function () {
     const jumped = vscode.window.activeTextEditor
     if (!jumped || jumped.document.uri.fsPath.toLowerCase() !== sampleUri.fsPath.toLowerCase())
       throw new Error('Clicking draft reference chip did not jump back to sample.ts in VS Code')
-    if (jumped.selection.start.line !== 0 || jumped.selection.end.line !== 1)
-      throw new Error(`Expected selection lines 0..1 after jumping back, got ${jumped.selection.start.line}..${jumped.selection.end.line}`)
+    if (!jumped.selection.isEqual(new vscode.Range(0, 6, 1, 14)))
+      throw new Error(`Expected the original partial-line range after jumping back, got ${JSON.stringify(jumped.selection)}`)
     console.log('Verified clicking draft code reference chip jumps back to VS Code with exact selection')
 
     // Undo inserted snippet in session A before sending the normal smoke message

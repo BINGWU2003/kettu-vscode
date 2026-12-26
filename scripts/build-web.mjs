@@ -5,6 +5,8 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { createPatchAudit } from './patch-audit.mjs'
+
 const root = fileURLToPath(new URL('../', import.meta.url))
 const upstream = resolve(root, 'upstream/kettu')
 const fromKettu = createRequire(resolve(upstream, 'package.json'))
@@ -15,19 +17,7 @@ process.chdir(upstream)
 if (execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== release.commit)
   throw new Error('Kettu revision mismatch. Run git submodule update --init upstream/kettu.')
 
-// Fail on upstream drift instead of shipping a Webview with broken integration hooks.
-function replace(source, before, after) {
-  if (!source.includes(before))
-    throw new Error(`Kettu integration point missing: ${before}`)
-  return source.replaceAll(before, after)
-}
-
-function replaceOnce(source, before, after) {
-  const index = source.indexOf(before)
-  if (index < 0)
-    throw new Error(`Kettu integration point missing: ${before}`)
-  return source.slice(0, index) + after + source.slice(index + before.length)
-}
+const audit = createPatchAudit()
 
 const LAUNCH_BRIDGE_IMPORT = `import { registerAppRuntime, reportLinkState } from '@vscode-bridge'\n`
 const LAUNCH_LINK_STATE_HOOK = `  link.onState((state) => {
@@ -131,23 +121,29 @@ await build({
   plugins: [{
     name: 'kettu-vscode',
     enforce: 'pre',
+    buildEnd(error) {
+      if (!error)
+        console.log(`Verified ${audit.verify()} Kettu Web patches`)
+    },
     transform(code, id) {
       const path = id.replaceAll('\\', '/')
+      const file = path.split('/renderer/src/').at(-1)
+      const patch = (name, source, before, after) => audit.apply(file, name, source, before, after)
       // A Webview cannot construct Worker directly from the cross-origin resource URL.
       // Vite's inline worker wrapper creates a same-origin Blob for each worker instead.
-      if (path.includes('/renderer/src/') && /\.[jt]sx?$/.test(path))
-        code = code.replaceAll('?worker\'', '?worker&inline\'')
+      if (path.includes('/renderer/src/') && /\.[jt]sx?$/.test(path) && code.includes('?worker\''))
+        code = patch('worker', code, '?worker\'', '?worker&inline\'')
 
       if (path.endsWith('/renderer/src/web/launch.ts')) {
         // VS Code owns the Webview service worker. Use Kettu's built-in Blob fallback.
-        code = replace(code, 'startMediaWorker(mediaWorker)', '')
-        code = replaceOnce(code, '  link.onState((state) => {', LAUNCH_LINK_STATE_HOOK)
-        code = replaceOnce(code, '  markWebAppMounted()', LAUNCH_RUNTIME_HOOK)
+        code = patch('media', code, 'startMediaWorker(mediaWorker)', '')
+        code = patch('link', code, '  link.onState((state) => {', LAUNCH_LINK_STATE_HOOK)
+        code = patch('runtime', code, '  markWebAppMounted()', LAUNCH_RUNTIME_HOOK)
         return LAUNCH_BRIDGE_IMPORT + code
       }
 
       if (path.endsWith('/renderer/src/web/lock-screen.tsx')) {
-        return `import { resetDevice } from '@vscode-bridge'\n${replace(code, 'location.replace(\'/\')', 'resetDevice()')}`
+        return `import { resetDevice } from '@vscode-bridge'\n${patch('reset', code, 'location.replace(\'/\')', 'resetDevice()')}`
       }
 
       if (path.endsWith('/renderer/src/features/session/composer/editor.tsx')) {
@@ -168,7 +164,7 @@ await build({
           userEvent: 'input.paste',
         })
       },`
-        code = replaceOnce(code, beforeInsert, afterInsert)
+        code = patch('insert', code, beforeInsert, afterInsert)
 
         const beforeBeforeInput = `              beforeinput: (event, view) => {
                 if (event.inputType !== 'historyUndo' || !undone(undoDepth(view.state))) {
@@ -188,7 +184,7 @@ await build({
                 event.preventDefault()
                 return true
               },`
-        code = replaceOnce(code, beforeBeforeInput, afterBeforeInput)
+        code = patch('nativeUndo', code, beforeBeforeInput, afterBeforeInput)
 
         const beforeModZ = `              key: 'Mod-z',
               run: (view) => {
@@ -197,7 +193,7 @@ await build({
               run: (view) => {
                 markKeyUndo()
                 if (undone(undoDepth(view.state)) || undo(view)) return true`
-        code = replaceOnce(code, beforeModZ, afterModZ)
+        code = patch('keyUndo', code, beforeModZ, afterModZ)
 
         return `import { isDuplicateNativeUndo, markKeyUndo } from '@vscode-bridge'\n${code}`
       }
@@ -214,7 +210,7 @@ await build({
     isMounted: () => editor.current !== null,
     getText: () => editor.current?.text() ?? source.text,
   }), [draft, sessionId, projectPath, disabled, source])`
-        return `import { registerComposer } from '@vscode-bridge'\n${replaceOnce(code, anchor, hook)}`
+        return `import { registerComposer } from '@vscode-bridge'\n${patch('composer', code, anchor, hook)}`
       }
 
       if (path.endsWith('/renderer/src/features/session/composer/prompt-chips.tsx')) {
@@ -230,10 +226,11 @@ await build({
       openFile(projectPath, chip.path, startLine, {
         preview: true,
         fromDraft: true,
+        draftSnippet: draftSnippetAfterChip((editor.current?.text() ?? source.text).slice(chip.to)),
         endLine,
       } as any)
     }`
-        return replaceOnce(code, before, after)
+        return `import { draftSnippetAfterChip } from '@vscode-bridge'\n${patch('draft', code, before, after)}`
       }
 
       if (path.endsWith('/renderer/src/features/files/file-link.tsx')) {
@@ -248,26 +245,26 @@ await build({
     ...(file.granted && { granted: true }),
     ...(file.endLine != null && { endLine: file.endLine }),
   }`
-        return replaceOnce(code, before, after)
+        return patch('fileLink', code, before, after)
       }
 
       if (path.endsWith('/renderer/src/stores/files.ts')) {
         const openFileBefore = `  const resolved = !options.agent ? resolveRootFileRef(projectPath, path, options.root) : null`
         const openFileAfter = `  if (interceptOpenFile(projectPath, path, line, options as any, () => openFile(projectPath, path, line, { ...options, __kettuInternal: true } as any))) return
   ${openFileBefore}`
-        code = replaceOnce(code, openFileBefore, openFileAfter)
+        code = patch('openFile', code, openFileBefore, openFileAfter)
 
         const revealBefore = `  const botId = activeBotPageId(useViewStore.getState().main)
   if (botId) {
     revealFolderOnBotPage(botId, projectPath, path, options, panelProjects)`
         const revealAfter = `  if (interceptRevealFolder(projectPath, path, options as any, () => revealFolder(projectPath, path, { ...options, __kettuInternal: true } as any))) return
   ${revealBefore}`
-        code = replaceOnce(code, revealBefore, revealAfter)
+        code = patch('reveal', code, revealBefore, revealAfter)
 
         const openDiffBefore = `export function openDiff(projectPath: string, target: DiffTarget, options?: OpenDocOptions): void {`
         const openDiffAfter = `${openDiffBefore}
   if (interceptOpenDiff(projectPath, target, options as any, () => openDiff(projectPath, target, { ...options, __kettuInternal: true } as any))) return`
-        code = replaceOnce(code, openDiffBefore, openDiffAfter)
+        code = patch('diff', code, openDiffBefore, openDiffAfter)
 
         return `import { interceptOpenDiff, interceptOpenFile, interceptRevealFolder } from '@vscode-bridge'\n${code}`
       }
@@ -276,33 +273,36 @@ await build({
         return code
 
       const substitutions = [
-        ['keepStorage, loadDevice, saveDevice, type WebDevice', 'keepStorage, type WebDevice'],
+        ['storage', 'keepStorage, loadDevice, saveDevice, type WebDevice', 'keepStorage, type WebDevice'],
         // Don't generate a second, unsaved identity if the secret store is unavailable.
-        ['const key = device?.key ?? (await generateKeyPair())', 'if (!device) return false; const key = device.key'],
-        ['dialWebSocket(channelUrl(location), signal)', 'dialVSCode(signal)'],
-        ['dialWebSocket(channelUrl(location))', 'dialVSCode()'],
-        ['pageAddress(location)', 'localAddress'],
-        ['const name = deviceName(browser)', 'const name = \'VS Code · \' + deviceName(browser)'],
-        ['const pluginShell = hasPluginShell()', 'const pluginShell = Promise.resolve(false)'],
-        ['history.replaceState(null, \'\', \'/\')', ''],
-        ['location.replace(\'/\')', 'reloadView()'],
-        ['location.reload()', 'reloadView()'],
-        ['installStaleChunkReload()', ''],
+        ['device', 'const key = device?.key ?? (await generateKeyPair())', 'if (!device) return false; const key = device.key'],
+        ['pairDial', 'dialWebSocket(channelUrl(location), signal)', 'dialVSCode(signal)'],
+        ['dial', 'dialWebSocket(channelUrl(location))', 'dialVSCode()'],
+        ['address', 'pageAddress(location)', 'localAddress'],
+        ['name', 'const name = deviceName(browser)', 'const name = \'VS Code · \' + deviceName(browser)'],
+        ['pluginShell', 'const pluginShell = hasPluginShell()', 'const pluginShell = Promise.resolve(false)'],
+        ['history', 'history.replaceState(null, \'\', \'/\')', ''],
+        ['replace', 'location.replace(\'/\')', 'reloadView()'],
+        ['reload', 'location.reload()', 'reloadView()'],
+        ['stale', 'installStaleChunkReload()', ''],
       ]
-      for (const [before, after] of substitutions)
-        code = replace(code, before, after)
+      for (const [name, before, after] of substitutions)
+        code = patch(name, code, before, after)
 
-      code = replaceOnce(
+      code = patch(
+        'pairing',
         code,
         'async function showPairing(device: WebDevice | null, notice: PairingNotice): Promise<void> {',
         'async function showPairing(device: WebDevice | null, notice: PairingNotice): Promise<void> {\n  reportViewKind(\'pairing\')',
       )
-      code = replaceOnce(
+      code = patch(
+        'locked',
         code,
         'async function showLockScreen(onUnlocked: () => Promise<void> | void): Promise<void> {',
         'async function showLockScreen(onUnlocked: () => Promise<void> | void): Promise<void> {\n  reportViewKind(\'locked\')',
       )
-      code = replaceOnce(
+      code = patch(
+        'shell',
         code,
         '      storage: storage(\'localStorage\'),',
         `      storage: storage('localStorage'),

@@ -11,7 +11,8 @@ export type EndpointProbe
     | { kind: 'desktop_missing', port: 0 }
 
 export type DiagnosticKind
-  = | 'connected'
+  = | 'connecting'
+    | 'connected'
     | 'pairing'
     | 'reconnecting'
     | 'desktop_not_running'
@@ -66,7 +67,7 @@ export async function inspectLocalEndpoint(
 }
 
 export interface DiagnosticInput {
-  endpoint: EndpointProbe
+  endpoint: EndpointProbe | null
   link?: LinkStatePayload | null
   socketError?: string | null
   credentialsFailed?: boolean
@@ -79,6 +80,8 @@ export interface DiagnosticInput {
  */
 export function resolveDiagnosticState(input: DiagnosticInput): DiagnosticState {
   const { endpoint, link, socketError, credentialsFailed, hasEverConnected } = input
+  if (!endpoint)
+    return { kind: 'connecting', port: 0 }
   if (credentialsFailed) {
     return { kind: 'credentials_unavailable', port: endpoint.port }
   }
@@ -119,5 +122,5 @@ export function resolveDiagnosticState(input: DiagnosticInput): DiagnosticState 
   if (link?.state === 'reconnecting') {
     return { kind: 'reconnecting', port: endpoint.port, reason: link.reason }
   }
-  return { kind: 'reconnecting', port: endpoint.port }
+  return { kind: hasEverConnected ? 'reconnecting' : 'connecting', port: endpoint.port }
 }

@@ -3,8 +3,10 @@ import type {
   LinkStatePayload,
   OpenDiffPayload,
   OpenFilePayload,
-  ReferenceSnapshot,
+  Params,
+  Result,
   RevealFolderPayload,
+  ViewEvent,
   WebviewComposerState,
   WorkspaceActionPayload,
   WorkspaceProjectInfo,
@@ -12,6 +14,8 @@ import type {
   WorkspaceSnapshot,
 } from '../src/protocol'
 import type { Transport } from '../upstream/kettu/src/shared/remote/transport'
+import { parseHostMessage } from '../src/protocol'
+import { createRpc } from '../src/rpc'
 import { importKeyPair } from '../upstream/kettu/src/shared/remote/noise'
 
 declare function acquireVsCodeApi(): { postMessage: (message: unknown) => void }
@@ -19,9 +23,13 @@ const vscode = acquireVsCodeApi()
 const channel = document.documentElement.dataset.channel!
 export const localAddress = { host: '127.0.0.1', port: Number(document.documentElement.dataset.port) }
 
-let fileOpenMode: FileOpenMode = document.documentElement.dataset.fileOpenMode === 'kettu' ? 'kettu' : 'vscode'
+const initialMode = document.documentElement.dataset.fileOpenMode
+let fileOpenMode: FileOpenMode = initialMode === 'kettu' || initialMode === 'auto' ? initialMode : 'vscode'
 
-function sendHost(payload: Record<string, unknown>) {
+const rpc = createRpc(channel, data => vscode.postMessage(data), 30000)
+window.addEventListener('pagehide', () => rpc.dispose(), { once: true })
+
+function sendHost(payload: ViewEvent) {
   vscode.postMessage({ channel, ...payload })
 }
 
@@ -30,11 +38,11 @@ function post(id: number, type: string, data?: ArrayBuffer) {
 }
 
 export function reloadView() {
-  post(0, 'reload')
+  sendHost({ type: 'reload' })
 }
 
 export function resetDevice() {
-  post(0, 'device.reset')
+  sendHost({ type: 'device.reset' })
 }
 
 interface Host {
@@ -43,41 +51,10 @@ interface Host {
   deviceName: string
 }
 
-interface SavedIdentity {
-  key: ArrayBuffer
-  host: (Omit<Host, 'hostKey'> & { hostKey: string }) | null
-}
-
-function hostRequest<T>(type: string, replyType: string, payload: Record<string, unknown>, timeoutMs = 30000): Promise<T> {
-  const request = crypto.randomUUID()
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      window.removeEventListener('message', receive)
-      reject(new Error(`Kettu host request timed out: ${type}`))
-    }, timeoutMs)
-    function receive({ data }: MessageEvent) {
-      if (data?.channel !== channel || data.type !== replyType || data.request !== request)
-        return
-      clearTimeout(timeout)
-      window.removeEventListener('message', receive)
-      if (data.failed)
-        reject(new Error(data.error || `Kettu host request failed: ${type}`))
-      else
-        resolve(data)
-    }
-    window.addEventListener('message', receive)
-    vscode.postMessage({ channel, type, request, ...payload })
-  })
-}
-
-function deviceRequest<T>(type: string, host?: unknown): Promise<T> {
-  return hostRequest<{ result: T }>(type, 'device.reply', { host }).then(r => r.result)
-}
-
 // Called by Kettu only after the Web lock has been unlocked. Import the device
 // identity as a non-exportable key and keep it out of HTML and browser storage.
 export async function loadDevice() {
-  const { key, host } = await deviceRequest<SavedIdentity>('device.load')
+  const { key, host } = await rpc.request('device.load', null)
   const bytes = new Uint8Array(key)
   try {
     return {
@@ -90,8 +67,8 @@ export async function loadDevice() {
   }
 }
 
-export function saveDevice({ host }: { host: Host | null }) {
-  return deviceRequest<void>('device.save', host && { ...host, hostKey: btoa(String.fromCharCode(...host.hostKey)) })
+export async function saveDevice({ host }: { host: Host | null }) {
+  await rpc.request('device.save', host && { ...host, hostKey: btoa(String.fromCharCode(...host.hostKey)) })
 }
 
 let nextId = 0
@@ -221,7 +198,6 @@ export interface AppRuntime {
 }
 
 const composers = new Set<ComposerRegistration>()
-const draftSnapshots = new Map<string, ReferenceSnapshot[]>()
 let appRuntime: AppRuntime | null = null
 let runtimeUnsubscribe: (() => void) | null = null
 let lastViewKind: WebviewComposerState['viewKind'] = 'other'
@@ -252,7 +228,7 @@ function currentComposerState(): WebviewComposerState {
   const viewKind = runtimeState?.viewKind ?? lastViewKind
   const hasDraft = Boolean(composer && composer.getText().trim().length > 0)
   return {
-    ready: Boolean(composer),
+    ready: Boolean(composer && appRuntime),
     focused: document.hasFocus(),
     sessionId: composer?.sessionId ?? runtimeState?.sessionId ?? null,
     projectPath: composer?.projectPath ?? runtimeState?.projectPath ?? null,
@@ -341,28 +317,13 @@ export function registerAppRuntime(runtime: AppRuntime) {
   handleChange()
 }
 
-export function recordDraftSnapshot(draftKey: string, snapshot: ReferenceSnapshot) {
-  const list = draftSnapshots.get(draftKey) ?? []
-  list.push(snapshot)
-  if (list.length > 40)
-    list.shift()
-  draftSnapshots.set(draftKey, list)
-}
-
-function findMatchingSnapshot(projectPath: string, path: string, line: number | null): ReferenceSnapshot | undefined {
-  const composer = selectActiveComposer()
-  const candidates = composer ? (draftSnapshots.get(composer.draft) ?? []) : [...draftSnapshots.values()].flat()
-  const norm = path.replaceAll('\\', '/').replace(/^\.\//, '')
-  for (let i = candidates.length - 1; i >= 0; i--) {
-    const snap = candidates[i]!
-    const snapNorm = snap.relPath.replaceAll('\\', '/').replace(/^\.\//, '')
-    const sameFile = snapNorm === norm || snapNorm.endsWith(`/${norm}`) || norm.endsWith(`/${snapNorm}`)
-    const sameProject = !snap.projectPath || !projectPath
-      || snap.projectPath.replaceAll('\\', '/').toLowerCase() === projectPath.replaceAll('\\', '/').toLowerCase()
-    if (sameFile && sameProject && (line === null || snap.startLine === line))
-      return snap
-  }
-  return undefined
+// Match only the fenced block directly following the clicked chip.
+export function draftSnippetAfterChip(tail: string) {
+  const header = /^\n(`{3,})[\w+-]*\n/.exec(tail)
+  if (!header)
+    return undefined
+  const end = tail.indexOf(`\n${header[1]}`, header[0].length)
+  return end < 0 ? undefined : tail.slice(header[0].length, end)
 }
 
 export function interceptOpenFile(
@@ -374,6 +335,7 @@ export function interceptOpenFile(
     agent?: unknown
     fromPanel?: boolean
     fromDraft?: boolean
+    draftSnippet?: string
     endLine?: number | null
     __kettuInternal?: boolean
   } | undefined,
@@ -381,17 +343,16 @@ export function interceptOpenFile(
 ): boolean {
   if (options?.__kettuInternal || options?.agent || fileOpenMode === 'kettu')
     return false
-  const snapshot = options?.fromDraft ? findMatchingSnapshot(projectPath, path, line) : undefined
-  const payload: Omit<OpenFilePayload, 'request'> = {
+  const payload: OpenFilePayload = {
     projectPath,
     path,
     line,
-    endLine: options?.endLine ?? snapshot?.endLine ?? null,
+    endLine: options?.endLine ?? null,
     root: options?.root,
     fromDraft: options?.fromDraft === true,
-    snapshotId: snapshot?.id,
+    draftSnippet: options?.draftSnippet,
   }
-  void hostRequest<{ handled: boolean }>('host.openFile', 'host.open.reply', payload, 120000)
+  void rpc.request('host.openFile', payload, 120000)
     .then(({ handled }) => {
       if (!handled)
         fallback()
@@ -427,7 +388,7 @@ export function interceptOpenDiff(
       fallback()
       return
     }
-    const payload: Omit<OpenDiffPayload, 'request'> = {
+    const payload: OpenDiffPayload = {
       projectPath,
       path: target.path,
       oldPath: target.oldPath ?? null,
@@ -440,7 +401,7 @@ export function interceptOpenDiff(
       binary: Boolean(result.binary),
       tooLarge: Boolean(result.tooLarge),
     }
-    return hostRequest<{ handled: boolean }>('host.openDiff', 'host.open.reply', payload, 120000)
+    return rpc.request('host.openDiff', payload, 120000)
       .then(({ handled }) => {
         if (!handled)
           fallback()
@@ -457,12 +418,12 @@ export function interceptRevealFolder(
 ): boolean {
   if (options?.__kettuInternal || options?.fromPanel || fileOpenMode === 'kettu')
     return false
-  const payload: Omit<RevealFolderPayload, 'request'> = {
+  const payload: RevealFolderPayload = {
     projectPath,
     path,
     root: options?.root,
   }
-  void hostRequest<{ handled: boolean }>('host.revealFolder', 'host.open.reply', payload, 120000)
+  void rpc.request('host.revealFolder', payload, 120000)
     .then(({ handled }) => {
       if (!handled)
         fallback()
@@ -474,7 +435,7 @@ export async function openOutsidePathInHost(absolutePath: string, fallback: () =
   if (fileOpenMode === 'kettu')
     return fallback()
   try {
-    const { handled } = await hostRequest<{ handled: boolean }>('host.openFile', 'host.open.reply', {
+    const { handled } = await rpc.request('host.openFile', {
       projectPath: '',
       path: absolutePath,
       line: null,
@@ -521,106 +482,80 @@ window.addEventListener('focus', notifyInteraction)
 window.addEventListener('pointerdown', notifyInteraction, { capture: true, passive: true })
 window.addEventListener('keydown', notifyInteraction, { capture: true, passive: true })
 
-// Handle incoming commands from VS Code extension host
-window.addEventListener('message', async ({ data }: MessageEvent) => {
-  if (data?.channel !== channel)
-    return
+function insertReference(payload: Params<'composer.insert'>): Result<'composer.insert'> {
+  const composer = selectActiveComposer()
+  if (!composer || !appRuntime)
+    return { ok: false, reason: 'composer_not_ready' }
+  const state = currentComposerState()
+  if (payload.sessionId !== state.sessionId || payload.projectPath !== state.projectPath)
+    return { ok: false, reason: 'target_changed' }
 
-  if (data.type === 'config.update') {
-    if (data.fileOpenMode === 'vscode' || data.fileOpenMode === 'kettu')
-      fileOpenMode = data.fileOpenMode
-    return
+  const before = composer.getText()
+  appRuntime.emitAppEvent({
+    kind: 'insert-at-caret',
+    sessionId: composer.isFocused() ? null : composer.sessionId,
+    text: payload.text,
+  })
+  const changed = composer.getText() !== before
+  pushViewState(true)
+  return changed ? { ok: true } : { ok: false, reason: 'insert_no_effect' }
+}
+
+async function applyWorkspaceAction(action: WorkspaceActionPayload): Promise<Result<'workspace.action'>> {
+  const runtime = appRuntime
+  if (!runtime)
+    return { ok: false, error: 'runtime_not_ready' }
+  if (action.kind === 'requestSnapshot') {
+    pushWorkspaceSnapshot()
+    return { ok: true }
   }
-
-  if (data.type === 'composer.insert') {
-    const request: string = data.request
-    const text: string = data.text
-    const snapshot: ReferenceSnapshot | undefined = data.snapshot
-    const composer = selectActiveComposer()
-    if (!composer || !appRuntime) {
-      sendHost({ type: 'composer.insert.reply', request, ok: false, reason: 'composer_not_ready' })
-      return
+  const protectDraft = () => currentComposerState().hasDraft || manualNavigation
+  if ((action.kind !== 'addProject' || action.automatic) && protectDraft())
+    return { ok: false, error: 'navigation_changed' }
+  try {
+    const added = action.kind === 'addProject' ? await runtime.addProject(action.path) : undefined
+    if (runtime !== appRuntime)
+      return { ok: false, error: 'runtime_changed' }
+    if (added && (currentComposerState().hasDraft || (action.kind === 'addProject' && action.automatic && manualNavigation)))
+      return { ok: true, projectPath: added.path }
+    programmaticNav = true
+    try {
+      if (action.kind === 'openSession')
+        runtime.openSession(action.sessionId, action.projectPath)
+      else if (action.kind === 'openNewSession')
+        runtime.openNewSession(action.projectPath, action.worktree)
+      else if (added)
+        runtime.openNewSession(added.path)
+      initialViewSignature = viewSignature(runtime.getViewState())
     }
-    const before = composer.getText()
-    if (snapshot)
-      recordDraftSnapshot(composer.draft, snapshot)
-    appRuntime.emitAppEvent({
-      kind: 'insert-at-caret',
-      sessionId: composer.isFocused() ? null : composer.sessionId,
-      text,
-    })
-    const after = composer.getText()
-    const changed = after !== before || !text
+    finally {
+      programmaticNav = false
+    }
     pushViewState(true)
-    sendHost({
-      type: 'composer.insert.reply',
-      request,
-      ok: changed,
-      ...(changed ? {} : { reason: 'insert_no_effect' }),
-    })
-    return
-  }
-
-  if (data.type === 'workspace.action') {
-    const action = data as WorkspaceActionPayload
-    if (!appRuntime) {
-      sendHost({ type: 'workspace.action.reply', request: action.request, ok: false, error: 'runtime_not_ready' })
-      return
-    }
-    if (action.kind === 'requestSnapshot') {
+    if (added)
       pushWorkspaceSnapshot()
-      sendHost({ type: 'workspace.action.reply', request: action.request, ok: true })
-      return
-    }
-    if (action.kind === 'openSession') {
-      programmaticNav = true
-      try {
-        appRuntime.openSession(action.sessionId, action.projectPath)
-        initialViewSignature = viewSignature(appRuntime.getViewState())
-      }
-      finally {
-        programmaticNav = false
-      }
-      pushViewState(true)
-      sendHost({ type: 'workspace.action.reply', request: action.request, ok: true })
-      return
-    }
-    if (action.kind === 'openNewSession') {
-      programmaticNav = true
-      try {
-        appRuntime.openNewSession(action.projectPath, action.worktree)
-        initialViewSignature = viewSignature(appRuntime.getViewState())
-      }
-      finally {
-        programmaticNav = false
-      }
-      pushViewState(true)
-      sendHost({ type: 'workspace.action.reply', request: action.request, ok: true })
-      return
-    }
-    if (action.kind === 'addProject') {
-      try {
-        const added = await appRuntime.addProject(action.path)
-        programmaticNav = true
-        try {
-          appRuntime.openNewSession(added.path)
-          initialViewSignature = viewSignature(appRuntime.getViewState())
-        }
-        finally {
-          programmaticNav = false
-        }
-        pushViewState(true)
-        pushWorkspaceSnapshot()
-        sendHost({ type: 'workspace.action.reply', request: action.request, ok: true, projectPath: added.path })
-      }
-      catch (error) {
-        sendHost({
-          type: 'workspace.action.reply',
-          request: action.request,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        })
-      }
-    }
+    return { ok: true, projectPath: added?.path }
+  }
+  catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+window.addEventListener('message', ({ data }: MessageEvent) => {
+  if (data?.channel !== channel || data.id !== undefined || rpc.receive(data))
+    return
+  const message = parseHostMessage(data, channel)
+  if (!message)
+    return
+  switch (message.type) {
+    case 'config.update':
+      fileOpenMode = message.fileOpenMode
+      break
+    case 'composer.insert':
+      void rpc.respond(message, async () => insertReference(message.payload))
+      break
+    case 'workspace.action':
+      void rpc.respond(message, () => applyWorkspaceAction(message.payload))
+      break
   }
 })

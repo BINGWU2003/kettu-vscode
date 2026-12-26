@@ -85,6 +85,24 @@ export function matchWorkspaceTarget(
   if (workspaceFolders.length === 0)
     return { kind: 'none' }
 
+  return workspaceOptions(workspaceFolders, projects, sessions, platform)[0]
+    ?? { kind: 'unmatched', workspacePath: workspaceFolders[0]!.path }
+}
+
+export type WorkspaceOption = Extract<WorkspaceMatchResult, { projectPath: string }>
+
+export function workspaceOptions(
+  workspaceFolders: readonly WorkspaceCandidate[],
+  projects: readonly WorkspaceProjectInfo[],
+  sessions: readonly WorkspaceSessionInfo[],
+  platform: NodeJS.Platform = process.platform,
+) {
+  const options = new Map<string, WorkspaceOption>()
+  function add(option: WorkspaceOption) {
+    const key = normalizePathKey(option.projectPath, platform)
+    if (!options.has(key))
+      options.set(key, option)
+  }
   const activeProjects = projects.filter(p => !p.archivedAt && !p.missing)
   const activeSessions = sessions.filter(s => !s.archivedAt && !s.scratch)
 
@@ -112,31 +130,33 @@ export function matchWorkspaceTarget(
       }
     }
     if (bestWorktree) {
-      return {
+      add({
         kind: 'openSession',
         sessionId: bestWorktree.session.id,
         projectPath: bestWorktree.session.projectOwner ?? bestWorktree.session.projectPath,
         reason: 'worktree',
-      }
+      })
+      continue
     }
 
     // 2. Linked Git worktree on disk whose main repo is already a Kettu project (no existing session yet)
     if (workspace.gitWorktree) {
       const mainRepo = workspace.gitWorktree.mainRepoPath
-      const ownerProject = findBestProject([mainRepo], activeProjects, platform)
-      if (ownerProject) {
-        return {
+      const owners = nearestProjects([mainRepo], activeProjects, platform)
+      for (const ownerProject of owners) {
+        add({
           kind: 'openNewWorktreeSession',
           projectPath: ownerProject.path,
           worktreePath: workspace.gitWorktree.worktreeRoot,
           branch: workspace.gitWorktree.branch,
-        }
+        })
       }
+      if (owners.length)
+        continue
     }
 
     // 3. Project match (exact root preferred over nearest ancestor)
-    const matchedProject = findBestProject(folderVariants, activeProjects, platform)
-    if (matchedProject) {
+    for (const matchedProject of nearestProjects(folderVariants, activeProjects, platform)) {
       const projectKey = normalizePathKey(matchedProject.path, platform)
       const rootKeys = new Set(projectRoots(matchedProject).map(r => normalizePathKey(r, platform)))
       // Exclude sessions tied to a distinct worktree so main repo never jumps into a feature worktree
@@ -146,54 +166,29 @@ export function matchWorkspaceTarget(
             return false
           const ownerKey = normalizePathKey(session.projectOwner ?? session.projectPath, platform)
           const sessionProjKey = normalizePathKey(session.projectPath, platform)
-          return ownerKey === projectKey || rootKeys.has(sessionProjKey)
+          return ownerKey === projectKey || (!session.projectOwner && rootKeys.has(sessionProjKey))
         })
         .sort((a, b) => sessionActivityScore(b) - sessionActivityScore(a))
 
-      if (matchingSessions.length > 0) {
-        return {
-          kind: 'openSession',
-          sessionId: matchingSessions[0]!.id,
-          projectPath: matchedProject.path,
-          reason: 'project',
-        }
-      }
-      return {
-        kind: 'openNewProjectSession',
-        projectPath: matchedProject.path,
-      }
+      const recent = matchingSessions[0]
+      add(recent
+        ? { kind: 'openSession', sessionId: recent.id, projectPath: matchedProject.path, reason: 'project' }
+        : { kind: 'openNewProjectSession', projectPath: matchedProject.path })
     }
   }
-
-  return {
-    kind: 'unmatched',
-    workspacePath: workspaceFolders[0]!.path,
-  }
+  return [...options.values()]
 }
 
-function findBestProject(
+function nearestProjects(
   folderVariants: readonly string[],
   projects: readonly WorkspaceProjectInfo[],
   platform: NodeJS.Platform,
-): WorkspaceProjectInfo | null {
-  let best: { project: WorkspaceProjectInfo, exact: boolean, depth: number, isPrimary: boolean } | null = null
-  for (const project of projects) {
-    const roots = projectRoots(project)
-    for (let i = 0; i < roots.length; i++) {
-      const root = roots[i]!
-      const match = matchPathSpecificity(folderVariants, root, platform)
-      if (!match)
-        continue
-      const isPrimary = i === 0
-      if (
-        !best
-        || (match.exact && !best.exact)
-        || (match.exact === best.exact && match.depth > best.depth)
-        || (match.exact === best.exact && match.depth === best.depth && isPrimary && !best.isPrimary)
-      ) {
-        best = { project, exact: match.exact, depth: match.depth, isPrimary }
-      }
-    }
-  }
-  return best?.project ?? null
+) {
+  const matches = projects.flatMap(project => projectRoots(project).flatMap((root, index) => {
+    const match = matchPathSpecificity(folderVariants, root, platform)
+    return match ? [{ project, ...match, primary: index === 0 }] : []
+  }))
+  matches.sort((a, b) => Number(b.exact) - Number(a.exact) || b.depth - a.depth || Number(b.primary) - Number(a.primary))
+  const best = matches[0]
+  return matches.filter(item => item.exact === best?.exact && item.depth === best.depth).map(item => item.project)
 }

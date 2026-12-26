@@ -40,6 +40,8 @@
     "README.zh-CN.md",
     "dist/index.cjs",
     "dist/web/**",
+    "docs/images/workflow.gif",
+    "docs/images/workflow.zh-CN.gif",
     "res/activity.svg",
     "res/icon.png",
     "res/panel.svg"
@@ -79,15 +81,28 @@
       },
       {
         "command": "kettu.reference",
-        "title": "Kettu: Reference File or Selection"
+        "title": "Reference in Kettu"
+      },
+      {
+        "command": "kettu.referenceLine",
+        "title": "Reference in Kettu"
       },
       {
         "command": "kettu.addWorkspace",
         "title": "Kettu: Add Workspace to Kettu"
       },
       {
+        "command": "kettu.addProject",
+        "title": "Kettu: Add Project",
+        "icon": "$(new-folder)"
+      },
+      {
         "command": "kettu.status",
         "title": "Kettu: Connection Status"
+      },
+      {
+        "command": "kettu.copyDiagnostics",
+        "title": "Kettu: Copy Diagnostics"
       },
       {
         "command": "kettu.forget",
@@ -104,7 +119,7 @@
         "command": "kettu.reference",
         "key": "ctrl+alt+l",
         "mac": "cmd+alt+l",
-        "when": "editorTextFocus"
+        "when": "editorTextFocus && (resourceScheme == file || resourceScheme == untitled) && config.kettu.enableReferenceShortcut"
       }
     ],
     "menus": {
@@ -115,15 +130,20 @@
           "group": "navigation@0"
         },
         {
-          "command": "kettu.reload",
+          "command": "kettu.addProject",
           "when": "view == kettu.sidebar",
           "group": "navigation@1"
+        },
+        {
+          "command": "kettu.reload",
+          "when": "view == kettu.sidebar",
+          "group": "navigation@2"
         }
       ],
       "editor/context": [
         {
-          "command": "kettu.reference",
-          "when": "editorTextFocus",
+          "command": "kettu.referenceLine",
+          "when": "editorTextFocus && (resourceScheme == file || resourceScheme == untitled)",
           "group": "kettu@1"
         }
       ],
@@ -132,6 +152,12 @@
           "command": "kettu.reference",
           "when": "resourceScheme == file",
           "group": "kettu@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kettu.referenceLine",
+          "when": "false"
         }
       ]
     },
@@ -150,15 +176,38 @@
           "type": "string",
           "enum": [
             "vscode",
+            "auto",
             "kettu"
           ],
           "default": "vscode",
-          "description": "Where to open clicked file links, draft code references, and diffs from Kettu."
+          "description": "Where to open clicked file links, draft code references, and diffs from Kettu.",
+          "enumDescriptions": [
+            "Open in VS Code and ask about files outside the workspace.",
+            "Open workspace paths in VS Code and preview other paths in Kettu.",
+            "Always use Kettu preview."
+          ]
         },
         "kettu.autoOpenWorkspace": {
           "type": "boolean",
           "default": true,
           "description": "Automatically match the open VS Code workspace or Git worktree to Kettu projects and sessions."
+        },
+        "kettu.addWorkspaceMode": {
+          "type": "string",
+          "enum": [
+            "prompt",
+            "always",
+            "never"
+          ],
+          "scope": "machine",
+          "default": "prompt",
+          "description": "When workspace matching is enabled and no project matches, ask before adding the first folder, add it automatically, or leave it for manual addition."
+        },
+        "kettu.enableReferenceShortcut": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Enable the default reference shortcut. Disable it to avoid conflicts with other extensions."
         }
       }
     }
@@ -177,7 +226,8 @@
     "check:vsix": "node scripts/check-vsix.mjs",
     "build:extension": "tsdown",
     "build:web": "node scripts/build-web.mjs",
-    "setup:upstream": "git submodule update --init --depth 1 upstream/kettu && pnpm --dir upstream/kettu install --ignore-scripts --frozen-lockfile"
+    "setup:upstream": "git submodule update --init --depth 1 upstream/kettu && pnpm --dir upstream/kettu install --ignore-scripts --frozen-lockfile",
+    "update:upstream": "node scripts/update-upstream.mjs"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^6.7.3",
@@ -191,6 +241,7 @@
     "taze": "^19.9.2",
     "tsdown": "^0.19.0-beta.3",
     "typescript": "^5.9.3",
+    "valibot": "^1.6.0",
     "vite": "^7.3.0",
     "vitest": "^4.0.16"
   },

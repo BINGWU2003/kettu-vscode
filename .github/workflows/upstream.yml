@@ -1,0 +1,41 @@
+name: Kettu upstream compatibility
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional stable Kettu tag (vX.Y.Z). Defaults to the latest release.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate and build stable Kettu in this checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ -z "$TAG" ]]; then
+            pnpm update:upstream --latest
+          else
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            pnpm update:upstream --tag "$TAG"
+          fi
+          echo "Verified Kettu $(jq -r .tag .kettu-release.json) at $(jq -r .commit .kettu-release.json)" >> "$GITHUB_STEP_SUMMARY"
