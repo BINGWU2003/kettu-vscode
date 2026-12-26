@@ -6,13 +6,13 @@
 
 [![Kettu v0.1.109](https://img.shields.io/badge/Kettu-v0.1.109-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.1.109)
 
-在 VS Code 侧边栏或编辑器标签页继续本机 [Kettu Desktop](https://github.com/KettuAI/Kettu) 对话。双视图共享一次配对，按 **Alt+L**（macOS 为 **Option+L**）可将当前文件或选区插入草稿，并支持从对话直接跳回本机源码或原生 VS Code Diff。
+在 VS Code 侧边栏或编辑器标签页继续本机 [Kettu Desktop](https://github.com/KettuAI/Kettu) 对话。双视图共享一次配对，按 **Alt+J**（macOS 为 **Option+J**）可将当前文件或选区插入草稿，并支持从对话直接跳回本机源码或原生 VS Code Diff。
 
 [VS Code 扩展市场](https://marketplace.visualstudio.com/items?itemName=BINGWU2003.kettu-vscode) · [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases/latest)
 
 ![选区引用、跳回源码、双视图会话、原生差异对比和连接诊断](docs/images/workflow.zh-CN.gif)
 
-*演示使用真实 VS Code、本机测试项目和模拟 Agent。macOS 上的引用快捷键为 Option+L。*
+*演示使用真实 VS Code、本机测试项目和模拟 Agent。macOS 上的引用快捷键为 Option+J。*
 
 ## 快速开始
 
@@ -27,7 +27,7 @@
 
 - **项目与 Git Worktree** — 连接后自动按当前 VS Code 工作区和 Git Worktree 匹配 Kettu 项目与会话（由 `kettu.autoOpenWorkspace` 控制，默认开启，不会打断手动切换或已有草稿）。匹配到多个项目时可手动选择。未匹配时可运行 `Kettu: Add Workspace to Kettu` 手动添加。
 - **双视图与会话** — 侧边栏与编辑器标签页可同时查看不同会话，按本机端口共享同一设备身份。侧边栏较窄时可使用左上角的会话抽屉。
-- **代码与文件引用** — 在编辑器中选中代码后按 `Alt+L`（macOS 为 `Option+L`）或右键选择 **Reference in Kettu**，即可在最近聚焦的 Kettu 会话草稿中插入精简的文件行号引用（`@路径:行号`，不展开代码块），支持单步撤销且不自动发送。无选区时，快捷键和命令面板引用当前文件，编辑器右键引用光标所在的非空行，空行则引用文件。点击草稿中的引用可跳回原选区，若代码移动则尝试唯一匹配。
+- **代码与文件引用** — 在编辑器中选中代码后按 `Alt+J`（macOS 为 `Option+J`）或右键选择 **Reference in Kettu**，即可在最近聚焦的 Kettu 会话草稿中插入精简的文件行号引用（`@路径:行号`，不展开代码块），支持单步撤销且不自动发送。无选区时，快捷键和命令面板引用当前文件，编辑器右键引用光标所在的非空行，空行则引用文件。点击草稿中的引用可跳回原选区，若代码移动则尝试唯一匹配。
 - **文件树引用** — 在资源管理器中选中一个或多个文件或目录，右键选择 **Reference in Kettu** 加入草稿。二进制文件和超过 1 MB 的文件会被跳过并提示原因。
 - **文件链接与原生 Diff** — 默认（`kettu.fileOpenMode = "vscode"`）优先在 VS Code 中原生打开点击的文件链接、草稿代码引用、目录和 Diff；工作区外路径会弹出确认，无法定位时自动回退到 Kettu 预览。
 - **连接诊断** — 通过底部状态栏或 `Kettu: Connection Status` 查看本机连接状态（桌面端未启动、直连未开启、端口不可达、配对失效、凭据不可用、版本不兼容）并执行快捷恢复操作。
@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | `Kettu: Open Sidebar` | 活动栏图标 | 打开并聚焦 Kettu 侧边栏视图 |
 | `Kettu: Open in Editor` | 侧边栏标题栏 / 命令面板 | 在编辑器标签页中打开或聚焦 Kettu |
-| `Reference in Kettu` | `Alt+L`（macOS `Option+L`）/ 编辑器与资源管理器右键 | 将当前选区、当前文件或资源管理器选中项插入最近聚焦的 Kettu 草稿 |
+| `Reference in Kettu` | `Alt+J`（macOS `Option+J`）/ 编辑器与资源管理器右键 | 将当前选区、当前文件或资源管理器选中项插入最近聚焦的 Kettu 草稿 |
 | `Kettu: Add Project` | 侧边栏文件夹加号 / 命令面板 | 选择任意本机目录添加到 Kettu，无需切换 VS Code 工作区 |
 | `Kettu: Add Workspace to Kettu` | 命令面板 | 手动将当前打开的 VS Code 工作区目录添加到 Kettu 项目列表 |
 | `Kettu: Connection Status` | 状态栏 / 命令面板 | 查看本机连接诊断信息并执行快捷操作 |
