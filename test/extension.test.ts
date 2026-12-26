@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { activate } from '../src/index'
 
 const host = vi.hoisted(() => {
-  const registered = new Map<string, () => Promise<void>>()
+  const registered = new Map<string, (...args: unknown[]) => Promise<void>>()
   const subscribe = () => ({ dispose() {} })
   const status = { text: '', show() {}, hide() {} }
   const ui = {
@@ -38,6 +38,14 @@ const host = vi.hoisted(() => {
 vi.mock('node:fs/promises', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs/promises')>(),
   readFile: async (file: string) => file.endsWith('upstream.json') ? host.ui.metadata : '<html lang="en"><head></head></html>',
+  stat: async () => ({ isDirectory: () => false, size: 12 }),
+  open: async () => ({
+    read: async (buf: Uint8Array) => {
+      buf.set([102, 111, 111])
+      return { bytesRead: 3 }
+    },
+    close: async () => {},
+  }),
 }))
 vi.mock('vscode', () => ({
   Uri: { joinPath: () => ({ fsPath: '/dist/web' }) },
@@ -48,7 +56,7 @@ vi.mock('vscode', () => ({
   env: { language: 'en', clipboard: { writeText: host.ui.writeText } },
   window: host.ui,
   commands: {
-    registerCommand: (id: string, handler: () => Promise<void>) => host.registered.set(id, handler),
+    registerCommand: (id: string, handler: (...args: unknown[]) => Promise<void>) => host.registered.set(id, handler),
     executeCommand: host.execute,
   },
   workspace: {
@@ -119,13 +127,25 @@ const ready = {
   viewKind: 'session',
 }
 
-it('references the current nonempty line from the editor menu as a compact path:line chip without a code block', async () => {
+it('distinguishes editor context, explorer context, and shortcut invocations on the shared kettu.reference command', async () => {
   const sidebar = mountSidebar()
   await sidebar.loaded()
   sidebar.send({ type: 'view.state', state: ready })
+  const uri = host.ui.activeTextEditor.document.uri
   host.ui.activeTextEditor.selection.isEmpty = true
-  await host.registered.get('kettu.referenceLine')!()
-  expect(sidebar.sent).toMatchObject([{ type: 'composer.insert', payload: { text: '@sample.ts:1' } }])
+
+  // Editor context menu passes (activeEditorUri) -> references current nonempty line
+  await host.registered.get('kettu.reference')!(uri)
+  // Shortcut passes no args -> references whole file
+  await host.registered.get('kettu.reference')!()
+  // Explorer context passes (clickedUri, [selectedUris]) -> references whole file even when active
+  await host.registered.get('kettu.reference')!(uri, [uri])
+
+  expect(sidebar.sent).toMatchObject([
+    { type: 'composer.insert', payload: { text: '@sample.ts:1' } },
+    { type: 'composer.insert', payload: { text: '@sample.ts' } },
+    { type: 'composer.insert', payload: { text: '@sample.ts' } },
+  ])
 })
 
 it('captures the invoked selection range before waiting and notifies when the file has unsaved edits', async () => {

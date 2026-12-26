@@ -84,10 +84,6 @@
         "title": "Reference in Kettu"
       },
       {
-        "command": "kettu.referenceLine",
-        "title": "Reference in Kettu"
-      },
-      {
         "command": "kettu.addWorkspace",
         "title": "Kettu: Add Workspace to Kettu"
       },
@@ -142,7 +138,7 @@
       ],
       "editor/context": [
         {
-          "command": "kettu.referenceLine",
+          "command": "kettu.reference",
           "when": "editorTextFocus && resourceScheme == file",
           "group": "kettu@1"
         }
@@ -152,12 +148,6 @@
           "command": "kettu.reference",
           "when": "resourceScheme == file",
           "group": "kettu@1"
-        }
-      ],
-      "commandPalette": [
-        {
-          "command": "kettu.referenceLine",
-          "when": "false"
         }
       ]
     },

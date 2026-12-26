@@ -119,14 +119,25 @@ export function createReferenceCommand(
     return insert(target, formatFileReferences(items))
   }
 
-  async function handleReferenceCommand(uri?: Uri, uris?: Uri[], cursorLine = false) {
-    // Explorer selections always refer to filesystem items, even for the active file.
-    if (uris?.length || uri?.scheme === 'file') {
-      await referenceResources(uris?.length ? uris : [uri!])
+  async function handleReferenceCommand(uri?: Uri, uris?: Uri[]) {
+    // Explorer context always passes (clickedUri, selectedUris[]) as a non-empty array.
+    if (Array.isArray(uris) && uris.length > 0) {
+      await referenceResources(uris)
       return
     }
 
     const editor = window.activeTextEditor
+    // Editor context passes (activeEditorUri) with no uris array; shortcut/palette passes no args.
+    const fromEditorContext = Boolean(
+      uri?.scheme === 'file'
+      && editor?.document.uri.scheme === 'file'
+      && normalizePathKey(uri.fsPath) === normalizePathKey(editor.document.uri.fsPath),
+    )
+    if (uri?.scheme === 'file' && !fromEditorContext) {
+      await referenceResources([uri])
+      return
+    }
+
     if (!editor || editor.document.uri.scheme !== 'file') {
       void window.showWarningMessage(editor ? t.noReadableTarget : t.noActiveEditor)
       return
@@ -134,7 +145,7 @@ export function createReferenceCommand(
 
     const doc = editor.document
     let sel: Range = editor.selection
-    if (cursorLine && sel.isEmpty) {
+    if (fromEditorContext && sel.isEmpty) {
       const line = doc.lineAt(sel.start.line)
       if (line.text.trim())
         sel = line.range
