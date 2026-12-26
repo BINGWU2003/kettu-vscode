@@ -127,8 +127,8 @@ export function createReferenceCommand(
     }
 
     const editor = window.activeTextEditor
-    if (!editor || (editor.document.uri.scheme !== 'file' && editor.document.uri.scheme !== 'untitled')) {
-      void window.showWarningMessage(t.noActiveEditor)
+    if (!editor || editor.document.uri.scheme !== 'file') {
+      void window.showWarningMessage(editor ? t.noReadableTarget : t.noActiveEditor)
       return
     }
 
@@ -148,41 +148,39 @@ export function createReferenceCommand(
         sel.isEmpty,
       )
       const selectedText = doc.getText(sel)
-      const { uri, fileName, languageId } = doc
+      const { uri, isDirty } = doc
+      const startColumn = sel.start.character
+      const endPosLine = sel.end.line + 1
+      const endColumn = sel.end.character
       const target = await resolveReadyTargetView()
       if (!target)
         return
-      const { pathLabel, inTargetProject } = uri.scheme === 'file'
-        ? formatPathForTarget(uri.fsPath, target.projectPath)
-        : { pathLabel: fileName, inTargetProject: false }
+      const { pathLabel, inTargetProject } = formatPathForTarget(uri.fsPath, target.projectPath)
 
       const formatted = formatSelectionReference({
         pathLabel,
         inTargetProject,
-        languageId,
         startLine,
         endLine,
-        text: selectedText,
       })
 
-      const snapshot: ReferenceSnapshot | undefined = uri.scheme === 'file'
-        ? {
-            startColumn: sel.start.character,
-            fsPath: uri.fsPath,
-            startLine,
-            endLine,
-            text: selectedText,
-          }
-        : undefined
-      await insert(target, formatted, snapshot)
+      const snapshot: ReferenceSnapshot = {
+        fsPath: uri.fsPath,
+        startLine,
+        startColumn,
+        endLine,
+        endPosLine,
+        endColumn,
+        text: selectedText,
+      }
+      const inserted = await insert(target, formatted, snapshot)
+      if (inserted && isDirty) {
+        void window.setStatusBarMessage(t.unsavedFileHint, 4500)
+      }
       return
     }
 
     // No selection in editor: reference current file lightly
-    if (doc.uri.scheme !== 'file') {
-      void window.showWarningMessage(t.noReadableTarget)
-      return
-    }
     const inserted = await referenceResources([doc.uri])
     if (inserted && doc.isDirty) {
       void window.setStatusBarMessage(t.unsavedFileHint, 4500)

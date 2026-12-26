@@ -6,7 +6,7 @@ import { basename } from 'node:path'
 import { commands, Position, Range, Selection, Uri, ViewColumn, window, workspace } from 'vscode'
 import { resolveVerifiedLocalPath } from './paths'
 import { locateSnippetInDocument } from './references'
-import { createSelectionHistory } from './selectionHistory'
+import { createSelectionHistory, hashSelectionText } from './selectionHistory'
 import { configuredFileOpenMode, workspaceFolderPaths } from './settings'
 
 function lineSelection(doc: TextDocument, startLine: number, endLine?: number | null): Selection {
@@ -20,7 +20,7 @@ function lineSelection(doc: TextDocument, startLine: number, endLine?: number | 
 }
 
 export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panelActive: () => boolean, state: Memento) {
-  const { storeSnapshot, lookup } = createSelectionHistory(state)
+  const { storeSnapshot, lookup, lookupRange } = createSelectionHistory(state)
 
   function pickTargetTextColumn(): ViewColumn {
     const visibleEditor = window.visibleTextEditors.find(e => e.viewColumn !== undefined)
@@ -74,16 +74,38 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
     const doc = await workspace.openTextDocument(Uri.file(verified.realPath))
     let selection: Selection | undefined
 
-    if (payload.fromDraft && payload.line && payload.draftSnippet !== undefined) {
+    if (payload.fromDraft && payload.line) {
       const end = payload.endLine ?? payload.line
-      const snapshot = lookup(verified.fsPath, payload.line, end, payload.draftSnippet)
-        ?? lookup(verified.realPath, payload.line, end, payload.draftSnippet)
-      const located = snapshot && locateSnippetInDocument(doc.getText(), payload.line, end, snapshot.text, snapshot.startColumn)
-      if (!located || located.status === 'not_found' || located.status === 'ambiguous') {
-        void window.showInformationMessage(t.snippetChangedFallback)
-        return false
+      if (payload.draftSnippet !== undefined) {
+        const snapshot = lookup(verified.fsPath, payload.line, end, payload.draftSnippet)
+          ?? lookup(verified.realPath, payload.line, end, payload.draftSnippet)
+        const located = snapshot && locateSnippetInDocument(doc.getText(), payload.line, end, snapshot.text, snapshot.startColumn)
+        if (!located || located.status === 'not_found' || located.status === 'ambiguous') {
+          void window.showInformationMessage(t.snippetChangedFallback)
+          return false
+        }
+        selection = new Selection(located.startLine - 1, located.startColumn, located.endLine - 1, located.endColumn)
       }
-      selection = new Selection(located.startLine - 1, located.startColumn, located.endLine - 1, located.endColumn)
+      else {
+        const rangeEntry = lookupRange(verified.fsPath, payload.line, end)
+          ?? lookupRange(verified.realPath, payload.line, end)
+        if (rangeEntry?.text !== undefined) {
+          const located = locateSnippetInDocument(doc.getText(), payload.line, end, rangeEntry.text, rangeEntry.startColumn)
+          if (located.status === 'exact' || located.status === 'relocated')
+            selection = new Selection(located.startLine - 1, located.startColumn, located.endLine - 1, located.endColumn)
+        }
+        else if (rangeEntry) {
+          const startIdx = payload.line - 1
+          const endIdx = rangeEntry.endPosLine - 1
+          if (startIdx >= 0 && endIdx >= startIdx && endIdx < doc.lineCount
+            && rangeEntry.startColumn <= doc.lineAt(startIdx).text.length
+            && rangeEntry.endColumn <= doc.lineAt(endIdx).text.length) {
+            const candidate = new Range(startIdx, rangeEntry.startColumn, endIdx, rangeEntry.endColumn)
+            if (hashSelectionText(doc.getText(candidate)) === rangeEntry.textHash)
+              selection = new Selection(candidate.start, candidate.end)
+          }
+        }
+      }
     }
 
     if (!selection && payload.line && payload.line > 0) {

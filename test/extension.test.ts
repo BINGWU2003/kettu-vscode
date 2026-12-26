@@ -15,12 +15,14 @@ const host = vi.hoisted(() => {
     sidebar: undefined as undefined | { resolveWebviewView: (view: unknown) => void },
     showWarningMessage: vi.fn(async (_message: string) => undefined),
     showErrorMessage: vi.fn(async (_message: string) => undefined),
+    setStatusBarMessage: vi.fn(),
     createStatusBarItem: () => status,
     registerWebviewViewProvider: (_id: string, provider: { resolveWebviewView: (view: unknown) => void }) => { ui.sidebar = provider },
     activeTextEditor: {
       document: {
         uri: { scheme: 'file', fsPath: '/project/sample.ts' },
         languageId: 'typescript',
+        isDirty: false,
         getText: (): string => ui.buffer,
         lineAt: () => ({
           text: 'foo',
@@ -60,7 +62,8 @@ vi.mock('vscode', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   host.ui.buffer = 'foo'
-  host.ui.activeTextEditor.selection.isEmpty = false
+  host.ui.activeTextEditor.document.isDirty = false
+  host.ui.activeTextEditor.selection = { isEmpty: false, start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }
   activate({ extension: { packageJSON: { version: '0.4.2' } }, extensionUri: { fsPath: '/extension' }, subscriptions: [], workspaceState: { get: () => [], update: async () => {} }, secrets: { onDidChange: host.subscribe } } as unknown as ExtensionContext)
 })
 
@@ -116,23 +119,26 @@ const ready = {
   viewKind: 'session',
 }
 
-it('references the current nonempty line from the editor menu without a selection', async () => {
+it('references the current nonempty line from the editor menu as a compact path:line chip without a code block', async () => {
   const sidebar = mountSidebar()
   await sidebar.loaded()
   sidebar.send({ type: 'view.state', state: ready })
   host.ui.activeTextEditor.selection.isEmpty = true
   await host.registered.get('kettu.referenceLine')!()
-  expect(sidebar.sent).toMatchObject([{ type: 'composer.insert', payload: { text: expect.stringMatching(/sample\.ts:1[\s\S]*foo/) } }])
+  expect(sidebar.sent).toMatchObject([{ type: 'composer.insert', payload: { text: '@sample.ts:1' } }])
 })
 
-it('inserts the text selected at invocation even if the editor changes before the composer mounts', async () => {
+it('captures the invoked selection range before waiting and notifies when the file has unsaved edits', async () => {
   const sidebar = mountSidebar()
   await sidebar.loaded()
+  host.ui.activeTextEditor.document.isDirty = true
+  host.ui.activeTextEditor.selection = { isEmpty: false, start: { line: 1, character: 2 }, end: { line: 3, character: 5 } }
   const inserting = host.registered.get('kettu.reference')!()
-  host.ui.buffer = 'bar'
+  host.ui.activeTextEditor.selection = { isEmpty: false, start: { line: 8, character: 0 }, end: { line: 9, character: 1 } }
   sidebar.send({ type: 'view.state', state: ready })
   await inserting
-  expect(sidebar.sent).toMatchObject([{ type: 'composer.insert', payload: { text: expect.stringContaining('foo') } }])
+  expect(sidebar.sent).toMatchObject([{ type: 'composer.insert', payload: { text: '@sample.ts:2-4' } }])
+  expect(host.ui.setStatusBarMessage).toHaveBeenCalledWith(expect.stringContaining('unsaved'), 4500)
 })
 
 it('does not steal focus or insert into a different session when the pending view changes', async () => {

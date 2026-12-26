@@ -6,13 +6,13 @@
 
 [![Kettu v0.1.109](https://img.shields.io/badge/Kettu-v0.1.109-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.1.109)
 
-Continue your local [Kettu Desktop](https://github.com/KettuAI/Kettu) conversations in the VS Code sidebar or an editor tab. Pair once across both views, press **Ctrl+Alt+L** (**Cmd+Alt+L** on macOS) to insert the current file or selection into your draft, and jump back to local files or native VS Code diffs from chat.
+Continue your local [Kettu Desktop](https://github.com/KettuAI/Kettu) conversations in the VS Code sidebar or an editor tab. Pair once across both views, press **Alt+L** (**Option+L** on macOS) to insert the current file or selection into your draft, and jump back to local files or native VS Code diffs from chat.
 
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=BINGWU2003.kettu-vscode) · [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases/latest)
 
 ![Reference selected code, jump back to the source, work in two conversations, review a native diff and inspect connection details](docs/images/workflow.gif)
 
-*Recorded in VS Code with a local test project and a simulated agent. On macOS, use Cmd+Alt+L.*
+*Recorded in VS Code with a local test project and a simulated agent. On macOS, use Option+L.*
 
 ## Get started
 
@@ -27,7 +27,7 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 
 - **Projects & Git worktrees** — Automatically matches open VS Code workspaces and Git worktrees to Kettu projects and sessions (controlled by `kettu.autoOpenWorkspace`, enabled by default; never interrupts manual navigation or existing drafts). Choose a project when multiple projects match. Run `Kettu: Add Workspace to Kettu` to add an unmatched workspace folder manually.
 - **Views & conversations** — The sidebar and editor tab can show different conversations simultaneously while sharing one paired device identity per port. In a narrow sidebar, use the conversation drawer at the top left.
-- **Code & file references** — Select code in an editor and press `Ctrl+Alt+L` (`Cmd+Alt+L` on macOS) or right-click **Reference in Kettu** to insert a snippet (including unsaved edits) into the most recently focused Kettu draft with single-step undo and no auto-send. Without a selection, the shortcut and Command Palette reference the active file. The editor context menu references the current nonblank line or the file on a blank line. Click a draft chip to select the original code, even after a move if the text still has a unique match.
+- **Code & file references** — Select code in an editor and press `Alt+L` (`Option+L` on macOS) or right-click **Reference in Kettu** to insert a compact file and line reference (`@path:line`) without pasting a code block into the most recently focused Kettu draft, with single-step undo and no auto-send. Without a selection, the shortcut and Command Palette reference the active file. The editor context menu references the current nonblank line or the file on a blank line. Click a draft chip to select the original code, even after a move if the text still has a unique match.
 - **Explorer references** — Select one or more files or folders in the Explorer, right-click, and choose **Reference in Kettu** to add them to the draft. Binary files and files larger than 1 MB are skipped with a notice.
 - **File links & native diffs** — Clicking file links, draft code references, folders, or diffs opens them natively in VS Code by default (`kettu.fileOpenMode = "vscode"`), prompting before opening paths outside the workspace and falling back to Kettu preview if a file or snippet cannot be located.
 - **Connection diagnostics** — Check the status bar indicator or run `Kettu: Connection Status` to inspect local issues (desktop offline, direct disabled, port unreachable, revoked pairing, credentials error, or version mismatch) and run quick recovery actions.
@@ -38,7 +38,7 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 | --- | --- | --- |
 | `Kettu: Open Sidebar` | Activity Bar | Focus the Kettu sidebar view |
 | `Kettu: Open in Editor` | Sidebar title bar / Command Palette | Open or focus Kettu in an editor tab |
-| `Reference in Kettu` | `Ctrl+Alt+L` (`Cmd+Alt+L` on macOS) / Editor & Explorer context menu | Insert the active selection, active file, or Explorer selection into the most recently focused Kettu draft |
+| `Reference in Kettu` | `Alt+L` (`Option+L` on macOS) / Editor & Explorer context menu | Insert the active selection, active file, or Explorer selection into the most recently focused Kettu draft |
 | `Kettu: Add Project` | Sidebar folder-plus button / Command Palette | Choose any local folder to add without switching VS Code workspaces |
 | `Kettu: Add Workspace to Kettu` | Command Palette | Manually add an open VS Code workspace folder to Kettu projects |
 | `Kettu: Connection Status` | Status bar / Command Palette | Inspect local connection diagnostics and run quick actions |
