@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.3.1
+
+### Patch Changes
+
+- 35a1fe6: Insert compact `@path:line` code references into the Kettu composer without fenced code blocks while preserving exact partial-line jump-back before and after reload, and change the default reference shortcut to `Alt+L` (`Option+L` on macOS).
+
 ## 0.3.0
 
 ### Minor Changes
