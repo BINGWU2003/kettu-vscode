@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.2.1
+
+### Patch Changes
+
+- 351855e: Upgrade bundled Kettu Web to v0.1.109 (e7581846), bringing interactive reply cards, a draggable floating side chat window, the rebuilt Marketplace, interactive diagram and canvas editing, remembered reasoning effort per model, power saving mode, and 150+ reliability fixes.
+
 ## 0.2.0
 
 ### Minor Changes
