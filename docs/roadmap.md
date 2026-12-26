@@ -1,6 +1,6 @@
 # Kettu for VS Code 开发路线图
 
-[中文说明](../README.zh-CN.md) · [维护与发布](maintenance.md) · [Kettu v0.1.108](../.kettu-release.json)
+[中文说明](../README.zh-CN.md) · [维护与发布](maintenance.md) · [Kettu v0.1.109](../.kettu-release.json)
 
 本路线图记录各阶段能力、验收标准与验证进度。勾选任务前应完成对应单元测试或桌面端回归验收。
 
