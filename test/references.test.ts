@@ -71,6 +71,8 @@ describe('locateSnippetInDocument', () => {
     const doc = 'const a = 1\r\nfunction greet() {\r\n  return "hello"\r\n}\r\nconst b = 2'
     expect(locateSnippetInDocument(doc, 2, 4, snippet)).toEqual({
       status: 'exact',
+      startColumn: 0,
+      endColumn: 1,
       startLine: 2,
       endLine: 4,
     })
@@ -80,6 +82,8 @@ describe('locateSnippetInDocument', () => {
     const doc = '// added 1\n// added 2\n// added 3\nconst a = 1\nfunction greet() {\n  return "hello"\n}\n'
     expect(locateSnippetInDocument(doc, 2, 4, snippet)).toEqual({
       status: 'relocated',
+      startColumn: 0,
+      endColumn: 1,
       startLine: 5,
       endLine: 7,
     })
@@ -99,4 +103,12 @@ describe('locateSnippetInDocument', () => {
       status: 'not_found',
     })
   })
+})
+
+it('preserves UTF-16 columns, a final line break and unique relocation after a same-line edit', () => {
+  expect(locateSnippetInDocument('😀 paint(paint)', 1, 1, 'paint', 9)).toMatchObject({ status: 'exact', startColumn: 9, endColumn: 14 })
+  expect(locateSnippetInDocument('  paint(x)', 1, 1, 'paint', 0)).toMatchObject({ status: 'relocated', startColumn: 2, endColumn: 7 })
+  expect(locateSnippetInDocument('a first\r\nnext\r\nend', 1, 2, 'first\nnext\n', 2))
+    .toMatchObject({ status: 'exact', startLine: 1, startColumn: 2, endLine: 3, endColumn: 0 })
+  expect(locateSnippetInDocument('paint paint', 1, 1, 'paint', 2).status).toBe('ambiguous')
 })

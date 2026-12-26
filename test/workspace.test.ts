@@ -1,6 +1,6 @@
 import type { WorkspaceProjectInfo, WorkspaceSessionInfo } from '../src/protocol'
 import { describe, expect, it } from 'vitest'
-import { matchWorkspaceTarget } from '../src/workspace'
+import { matchWorkspaceTarget, workspaceOptions } from '../src/workspace'
 
 const projects: WorkspaceProjectInfo[] = [
   { path: 'C:\\code\\app', name: 'app' },
@@ -96,4 +96,14 @@ describe('matchWorkspaceTarget', () => {
       reason: 'project',
     })
   })
+})
+
+it('offers each distinct matching project once and keeps the nearest nested root', () => {
+  const choices = workspaceOptions(
+    [{ path: '/app/sub/src' }, { path: '/app/sub' }, { path: '/shared' }],
+    [{ name: 'app', path: '/app', folders: ['/shared'] }, { name: 'sub', path: '/app/sub' }, { name: 'second', path: '/other', folders: ['/shared'] }],
+    [],
+    'linux',
+  )
+  expect(choices.map(c => c.projectPath)).toEqual(['/app/sub', '/app', '/other'])
 })

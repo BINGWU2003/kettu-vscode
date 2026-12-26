@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { expect, it } from 'vitest'
+import release from '../.kettu-release.json'
 import { startTestHost } from '../upstream/kettu/src/agent-host/testing/harness'
 import { tempFolder } from '../upstream/kettu/src/agent-host/testing/temp'
 import { ActivityLog } from '../upstream/kettu/src/remote-host/activity'
@@ -67,7 +68,7 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
     pairing,
     staticKey,
     log,
-    host: { name: 'SmokeHost', platform: process.platform, version: '0.1.109' },
+    host: { name: 'SmokeHost', platform: process.platform, version: release.tag.slice(1) },
     uploads: join(dir, 'uploads'),
     changed: () => {},
     // The in-process harness has no Electron main to answer desktop preference reads.
@@ -76,7 +77,7 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
         case 'settings.get':
           return { result: hostSettingsPart(DEFAULT_SETTINGS) }
         case 'host.info':
-          return { result: { name: 'SmokeHost', version: '0.1.109', system: process.platform, userDataPath: dir, isPackaged: false } }
+          return { result: { name: 'SmokeHost', version: release.tag.slice(1), system: process.platform, userDataPath: dir, isPackaged: false } }
         case 'themes.get':
           return { result: { installed: [], failed: [] } }
         case 'remote.status':

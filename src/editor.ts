@@ -1,0 +1,161 @@
+import type { Memento, TextDocument } from 'vscode'
+import type { KettuDiffProvider } from './diff'
+import type { Messages } from './i18n'
+import type { OpenDiffPayload, OpenFilePayload, RevealFolderPayload } from './protocol'
+import { basename } from 'node:path'
+import { commands, Position, Range, Selection, Uri, ViewColumn, window, workspace } from 'vscode'
+import { resolveVerifiedLocalPath } from './paths'
+import { locateSnippetInDocument } from './references'
+import { createSelectionHistory } from './selectionHistory'
+import { configuredFileOpenMode, workspaceFolderPaths } from './settings'
+
+function lineSelection(doc: TextDocument, startLine: number, endLine?: number | null): Selection {
+  const safeStart = Math.max(0, Math.min(doc.lineCount - 1, startLine - 1))
+  const safeEnd = endLine && endLine >= startLine
+    ? Math.max(safeStart, Math.min(doc.lineCount - 1, endLine - 1))
+    : safeStart
+  const startPos = new Position(safeStart, 0)
+  const endPos = new Position(safeEnd, doc.lineAt(safeEnd).text.length)
+  return new Selection(startPos, endPos)
+}
+
+export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panelActive: () => boolean, state: Memento) {
+  const { storeSnapshot, lookup } = createSelectionHistory(state)
+
+  function pickTargetTextColumn(): ViewColumn {
+    const visibleEditor = window.visibleTextEditors.find(e => e.viewColumn !== undefined)
+    if (panelActive()) {
+      return visibleEditor?.viewColumn ?? ViewColumn.Beside
+    }
+    return ViewColumn.Active
+  }
+
+  async function confirmOutsideWorkspace(fsPath: string): Promise<'open' | 'kettu' | 'cancel'> {
+    const choice = await window.showWarningMessage(
+      t.outsideWorkspacePrompt(fsPath),
+      { modal: true },
+      t.openInVSCode,
+      t.previewInKettu,
+    )
+    if (choice === t.openInVSCode)
+      return 'open'
+    if (choice === t.previewInKettu)
+      return 'kettu'
+    return 'cancel'
+  }
+
+  async function handleOpenFile(payload: OpenFilePayload): Promise<boolean> {
+    if (configuredFileOpenMode() === 'kettu')
+      return false
+    const verified = await resolveVerifiedLocalPath({
+      projectPath: payload.projectPath,
+      filePath: payload.path,
+      root: payload.root,
+      absolutePath: payload.absolutePath,
+      workspaceFolders: workspaceFolderPaths(),
+    })
+
+    if (verified.status === 'unverified')
+      return false
+    if (verified.status === 'missing') {
+      void window.setStatusBarMessage(t.fileMissingFallback, 4000)
+      return false
+    }
+    if (verified.status === 'outside') {
+      if (configuredFileOpenMode() === 'auto')
+        return false
+      const decision = await confirmOutsideWorkspace(verified.fsPath)
+      if (decision === 'kettu')
+        return false
+      if (decision === 'cancel')
+        return true
+    }
+
+    const doc = await workspace.openTextDocument(Uri.file(verified.realPath))
+    let selection: Selection | undefined
+
+    if (payload.fromDraft && payload.line && payload.draftSnippet !== undefined) {
+      const end = payload.endLine ?? payload.line
+      const snapshot = lookup(verified.fsPath, payload.line, end, payload.draftSnippet)
+        ?? lookup(verified.realPath, payload.line, end, payload.draftSnippet)
+      const located = snapshot && locateSnippetInDocument(doc.getText(), payload.line, end, snapshot.text, snapshot.startColumn)
+      if (!located || located.status === 'not_found' || located.status === 'ambiguous') {
+        void window.showInformationMessage(t.snippetChangedFallback)
+        return false
+      }
+      selection = new Selection(located.startLine - 1, located.startColumn, located.endLine - 1, located.endColumn)
+    }
+
+    if (!selection && payload.line && payload.line > 0) {
+      selection = lineSelection(doc, payload.line, payload.endLine)
+    }
+
+    const editor = await window.showTextDocument(doc, {
+      viewColumn: pickTargetTextColumn(),
+      preview: true,
+      selection,
+    })
+    if (selection) {
+      editor.revealRange(new Range(selection.start, selection.end))
+    }
+    return true
+  }
+
+  async function handleOpenDiff(payload: OpenDiffPayload): Promise<boolean> {
+    if (configuredFileOpenMode() === 'kettu' || payload.binary || payload.tooLarge)
+      return false
+
+    const verified = await resolveVerifiedLocalPath({
+      projectPath: payload.repoPath ?? payload.projectPath,
+      filePath: payload.path,
+      workspaceFolders: workspaceFolderPaths(),
+    })
+
+    if (verified.status === 'unverified')
+      return false
+    if (verified.status === 'outside') {
+      if (configuredFileOpenMode() === 'auto')
+        return false
+      const decision = await confirmOutsideWorkspace(verified.fsPath)
+      if (decision === 'kettu')
+        return false
+      if (decision === 'cancel')
+        return true
+    }
+
+    if (verified.status === 'missing' && !verified.inWorkspace && configuredFileOpenMode() === 'auto')
+      return false
+
+    const leftUri = diffProvider.register(payload.oldPath || payload.path, payload.oldText ?? '')
+    const useEditableRight = (payload.ref === null || payload.toWorkingTree)
+      && verified.status === 'workspace'
+      && payload.newText !== null
+    const rightUri = useEditableRight
+      ? Uri.file(verified.realPath)
+      : diffProvider.register(payload.path, payload.newText ?? '')
+
+    const title = t.diffTitle(basename(payload.path), payload.ref)
+    await commands.executeCommand('vscode.diff', leftUri, rightUri, title, {
+      viewColumn: pickTargetTextColumn(),
+      preview: true,
+    })
+    return true
+  }
+
+  async function handleRevealFolder(payload: RevealFolderPayload): Promise<boolean> {
+    if (configuredFileOpenMode() === 'kettu')
+      return false
+    const verified = await resolveVerifiedLocalPath({
+      projectPath: payload.projectPath,
+      filePath: payload.path,
+      root: payload.root,
+      workspaceFolders: workspaceFolderPaths(),
+    })
+    if (verified.status !== 'workspace')
+      return false
+    await commands.executeCommand('revealInExplorer', Uri.file(verified.realPath))
+    return true
+  }
+
+  return { storeSnapshot, handleOpenFile, handleOpenDiff, handleRevealFolder }
+}

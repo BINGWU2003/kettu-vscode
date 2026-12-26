@@ -30,6 +30,11 @@ for (const path of ['dist/index.cjs', 'dist/web/third-party-notices.txt', 'res/a
 for (const doc of ['readme.md', 'changelog.md'])
   assert(Object.keys(zip).some(path => path.toLowerCase() === `extension/${doc}` && zip[path].length), doc)
 
+for (const name of ['workflow.gif', 'workflow.zh-CN.gif']) {
+  const gif = entry(`docs/images/${name}`)
+  assert.equal(strFromU8(gif.subarray(0, 6)), 'GIF89a', name)
+}
+
 const html = strFromU8(entry('dist/web/index.html'))
 assert.match(html, /<script [^>]*src="\.\/assets\/[^"]+\.js"/)
 for (const match of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g))
