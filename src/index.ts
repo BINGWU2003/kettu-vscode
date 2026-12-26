@@ -119,7 +119,6 @@ export function activate(context: ExtensionContext) {
       mount(panel, 'editor')
     }),
     commands.registerCommand('kettu.reference', reference),
-    commands.registerCommand('kettu.referenceLine', () => reference(undefined, undefined, true)),
     commands.registerCommand('kettu.addWorkspace', projects.handleAddWorkspaceCommand),
     commands.registerCommand('kettu.addProject', projects.handleAddProjectCommand),
     commands.registerCommand('kettu.status', status.show),
