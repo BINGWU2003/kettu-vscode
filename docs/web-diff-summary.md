@@ -1,0 +1,55 @@
+# Kettu Web 与 VS Code 适配
+
+[返回中文首页](../README.zh-CN.md) · [开发与发布指南](maintenance.md) · [版本记录](../.kettu-release.json)
+
+当前上游基线以 [.kettu-release.json](../.kettu-release.json) 和 `upstream/kettu` Git 子模块为准。本仓库不维护上游 Web 源码副本，而是保持子模块干净，在构建时通过 Vite 插件实时注入 VS Code 适配点并输出到 `dist/web/`。
+
+## 构建与注入流水线
+
+1. **基线核对与配置复用**（[scripts/build-web.mjs](../scripts/build-web.mjs)）— 校验 `upstream/kettu` 的 `HEAD` 与 `.kettu-release.json` 中的 `commit` 一致；直接加载上游 `vite.web.config.mts`，注入 `__KETTU_VERSION__` 和 `@vscode-bridge`（指向 [web/bridge.ts](../web/bridge.ts)）别名，输出静态产物到 `dist/web/` 并生成 `dist/web/upstream.json`。
+2. **构建期补丁与 Worker 内联**（[scripts/build-web.mjs](../scripts/build-web.mjs)）— 使用 `enforce: 'pre'` 的 Vite `transform` 插件，通过 `replace` / `replaceOnce` 按精确锚点替换上游源码；任一锚点缺失即抛出 `Kettu integration point missing` 并中止构建。同时将 `renderer/src/` 中的 `?worker'` 重写为 `?worker&inline'`，以同源 Blob 绕过 VS Code Webview 的跨源 Worker 限制。
+3. **Webview CSP 与资源重写**（[src/index.ts](../src/index.ts)）— 扩展宿主读取 `dist/web/index.html`，向 `<html>` 写入 `data-channel`、`data-port`、`data-file-open-mode`，注入严格 CSP，移除 `manifest`/`icon`/`apple-touch-icon` 标签，并将 `./` 静态资源路径转换为 `webview.asWebviewUri(...)`。
+4. **VSIX 产物校验**（[scripts/check-vsix.mjs](../scripts/check-vsix.mjs)）— 核对清单字段、`dist/web/upstream.json`、`dist/web/third-party-notices.txt`、HTML 引用的全部资源及许可证文件，并断言 `src/`、`test/`、`upstream/`、`scripts/`、`.github/` 等目录未被打包进 VSIX。
+
+## 构建期补丁清单
+
+以下均为 [scripts/build-web.mjs](../scripts/build-web.mjs) 在 `upstream/kettu/src/` 下按路径匹配的构建期补丁：
+
+| 功能分组 | 上游目标文件 | 适配要点 |
+| --- | --- | --- |
+| Worker 与媒体回退 | `renderer/src/**/*.{ts,tsx,js,jsx}`、`renderer/src/web/launch.ts` | 将 `?worker'` 替换为 `?worker&inline'`；移除 `startMediaWorker(mediaWorker)`，由于 VS Code 接管 Webview Service Worker，媒体加载走上游内置 Blob 回退 |
+| 传输、设备存储与生命周期 | `renderer/src/web/main.tsx`、`renderer/src/web/lock-screen.tsx` | 将 WebSocket 拨号与 IndexedDB 设备存储替换为 `dialVSCode` / `loadDevice` / `saveDevice` / `localAddress`；设备名加 `VS Code · ` 前缀；禁用 `pluginShell`、`history.replaceState` 与 `installStaleChunkReload`；将 `location.reload`/`location.replace` 改为 `reloadView`/`resetDevice`；上报 `pairing` / `locked` 视图状态 |
+| 运行时注册与连接诊断 | `renderer/src/web/launch.ts` | 订阅 `link.onState` 上报连接状态至扩展宿主；在 `markWebAppMounted()` 后动态导入事件、Host RPC 与 `projects`/`sessions`/`view`/`worktree-choice` Store，通过 `registerAppRuntime` 暴露工作区查询、会话跳转与项目添加能力 |
+| 编辑器引用插入与撤销兼容 | `renderer/src/features/session/composer/editor.tsx`、`renderer/src/features/session/composer/use-prompt-box.ts` | 插入引用时附加 `isolateHistory.of('full')` 独立撤销边界；配合 `markKeyUndo` / `isDuplicateNativeUndo` 阻止 VS Code Webview 触发重复原生撤销；通过 `registerComposer` 跟踪各视图输入框焦点、就绪状态与草稿内容 |
+| 文件链接、目录与原生 Diff | `renderer/src/features/session/composer/prompt-chips.tsx`、`renderer/src/features/files/file-link.tsx`、`renderer/src/stores/files.ts`、`renderer/src/web/main.tsx` | 为草稿芯片和文件链接补传 `fromDraft` 与 `endLine`；在 `openFile`、`revealFolder`、`openDiff` 以及 `overrides.shell`（`locateItem`/`showItem`/`openFile`）前置宿主拦截，未处理时通过 `__kettuInternal: true` 回退至 Kettu 原生逻辑 |
+
+## 链接、引用与工作区行为规则
+
+- **代码与文件引用**：`kettu.reference`（`Ctrl+Alt+L` / `Cmd+Alt+L`）从扩展宿主读取实时编辑器缓冲区（含未保存修改）或资源管理器多选；项目内不含空格及中文标点的路径格式化为 `@relPath:start-end`，其余使用反引号路径；自动跳过二进制文件与超过 1 MB 的文件。插入经由上游 `insert-at-caret` 事件完成，支持单步撤销且不自动发送。
+- **文件跳转与原生 Diff**：默认 `kettu.fileOpenMode = "vscode"`（设为 `kettu` 时完全交回上游）。草稿芯片点击会结合 `ReferenceSnapshot`（每草稿最多缓存 40 条）核对原文并在行号偏移时尝试唯一重定位；Diff 复用上游 `git.fileDiff` 并通过只读虚拟文档 `kettu-diff:` 打开（最多缓存 60 份，二进制或超大 Diff 回退到 Kettu 预览）；所有本机路径均经 `fs.realpath` 与边界校验，工作区外路径弹确认框，无法定位时回退 Kettu 预览。
+- **工作区与 Git Worktree 匹配**：项目和会话加载完成后上报快照，按“已有 Worktree 会话 → 关联主项目已存在的 Worktree（新建会话并预选）→ 项目根精确/最近祖先匹配 → 未匹配询问一次 `projects.add`”顺序处理；用户手动导航或当前草稿非空时不强制切换。
+- **共享配对与诊断**：按端口使用键 `kettu.device.v1.127.0.0.1:<port>` 在 SecretStorage 中串行读写设备凭据，私钥导入为不可导出密钥并清零临时缓冲；结合端口探测、Socket 错误、凭据健康度与 HostLink 状态归类 9 种诊断状态，普通断线绝不清除配对。
+
+## 独立适配模块与测试覆盖
+
+### Web 适配层
+
+- [web/bridge.ts](../web/bridge.ts)：实现 `dialVSCode` 二进制帧传输、设备身份请求、活跃输入框与视图状态上报、工作区快照与动作执行、文件/目录/Diff 宿主拦截，以及 Webview 重复 `Ctrl+Z`/`Ctrl+Y` 拦截。
+
+### 扩展宿主（`src/`）
+
+- **视图与主流程**：[src/index.ts](../src/index.ts)（侧边栏与编辑器双视图管理、CSP 页面生成、命令与配置协调、状态栏诊断）、[src/protocol.ts](../src/protocol.ts)（宿主与 Webview 消息类型定义）、[src/i18n.ts](../src/i18n.ts)（中英双语提示文案）。
+- **传输、配对与诊断**：[src/transport.ts](../src/transport.ts)（复用上游 `streamTransport` 建立 `127.0.0.1` TCP 帧桥接，单视图最多 12 条并发连接）、[src/pairing.ts](../src/pairing.ts)（SecretStorage 串行配对状态机）、[src/diagnostics.ts](../src/diagnostics.ts)（桌面端 `settings.json` 端口探测与 9 类诊断状态解析）。
+- **编辑器、路径、Diff 与工作区**：[src/references.ts](../src/references.ts)（选区行号换算、引用格式化、二进制判断与文本重定位）、[src/paths.ts](../src/paths.ts)（跨平台路径规范化、`realpath` 边界校验与 Git Worktree 探测）、[src/diff.ts](../src/diff.ts)（`kettu-diff:` 虚拟文档提供器）、[src/workspace.ts](../src/workspace.ts)（多根工作区与 Worktree 匹配逻辑）。
+
+### 回归测试（`test/` 与 `scripts/`）
+
+- **单元测试**：[test/index.test.ts](../test/index.test.ts)（传输桥接）、[test/pairing.test.ts](../test/pairing.test.ts)（配对并发与隔离）、[test/diagnostics.test.ts](../test/diagnostics.test.ts)（端口探测与诊断）、[test/paths.test.ts](../test/paths.test.ts)（路径安全与 Worktree）、[test/references.test.ts](../test/references.test.ts)（引用格式与重定位）、[test/workspace.test.ts](../test/workspace.test.ts)（工作区匹配）、[scripts/release.test.mjs](../scripts/release.test.mjs)（发版校验与 Release Notes）。
+- **桌面端端到端烟测**：[scripts/desktop.smoke.ts](../scripts/desktop.smoke.ts)、[scripts/webview.smoke.cjs](../scripts/webview.smoke.cjs)、[scripts/smoke.config.mjs](../scripts/smoke.config.mjs)。
+
+## 升级必查不变量
+
+- **构建期精确锚点**：[scripts/build-web.mjs](../scripts/build-web.mjs) 的 `replace` / `replaceOnce` 强依赖上游源码片段。升级上游若报 `Kettu integration point missing`，需对照上游变更调整脚本，切勿直接修改 `upstream/kettu`。
+- **上游内部模块路径**：[web/bridge.ts](../web/bridge.ts) 直接导入 `upstream/kettu/src/shared/remote/noise`（`importKeyPair`）与 `transport` 类型，[src/transport.ts](../src/transport.ts) 导入 `upstream/kettu/src/remote-host/stream-transport`（`streamTransport`）；升级时需确认路径与加密帧接口兼容。
+- **Webview 沙箱与 CSP 约束**：必须继续移除 `startMediaWorker(mediaWorker)`、保留 `?worker&inline` 重写，并在 `main.tsx` 中保持 `pluginShell = Promise.resolve(false)` 且屏蔽 `location.reload` / `history.replaceState`。
+- **单步撤销与草稿芯片字段**：`composer/editor.tsx` 需保留 `isolateHistory.of('full')` 与重复原生撤销拦截，`prompt-chips.tsx` 与 `web/bridge.ts` 对 `fromDraft` / `endLine` 及 `__kettuInternal` 的约定需两侧一致。完整升级流程见 [开发与发布指南 — 升级 Kettu Web](maintenance.md#升级-kettu-web)。

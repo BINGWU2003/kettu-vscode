@@ -1,24 +1,36 @@
-# Kettu for VS Code 维护与发布
+# 开发与发布指南
 
-[英文首页](../README.md) · [中文说明](../README.zh-CN.md) · [开发路线图](roadmap.md) · [发布工作流](../.github/workflows/release.yml)
+[English README](../README.md) · [中文首页](../README.zh-CN.md) · [Web 差异说明](web-diff-summary.md) · [更新日志](../CHANGELOG.md)
 
-**合并版本 PR 就会触发公开发布。** 首次把项目代码和 Changeset 合入 `master` 只会启动检查和版本 PR。确认分发许可、账号权限和桌面回归后，再合并由 Changesets 生成的 PR。
+## 仓库结构与常用脚本
 
-## 首发清单
-
-| 检查项 | 操作 |
+| 路径 | 职责 |
 | --- | --- |
-| 源码与授权 | 核对 [AGPL](../LICENSE.kettu)、[附加条款](../LICENSE-EXCEPTION) 和 [affectUI 条款](https://www.affectui.com/license)。确认所用组件和品牌素材允许分发，保留模板 MIT 声明、第三方声明及授权记录。确保用户能获取扩展和所用上游组件的对应源码。GitHub 自动源码压缩包不含子模块内容，应同时提供可访问的上游完整提交及构建说明。 |
-| GitHub | 在 [Actions 设置](https://github.com/BINGWU2003/kettu-vscode/settings/actions) 启用 Actions 和 `Allow GitHub Actions to create and approve pull requests`。工作流按任务申请写权限。无需设置自定义 GitHub PAT。 |
-| Visual Studio Marketplace | 在 [发布者后台](https://marketplace.visualstudio.com/manage) 为 `BINGWU2003` 配置 [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace)。GitHub 所有者填 `BINGWU2003`，仓库填 `kettu-vscode`，工作流文件填 `release.yml`，Environment 留空。只有该市场任务申请 `id-token: write`，无需 `VSCE_PAT`。 |
-| Eclipse Open VSX | 按 [Open VSX 发布指南](https://github.com/eclipse-openvsx/openvsx/wiki/Publishing-Extensions) 签署发布者协议，确认账号有 `BINGWU2003` 命名空间的发布权限。在 [GitHub Actions Secrets](https://github.com/BINGWU2003/kettu-vscode/settings/secrets/actions) 添加仓库密钥 `OVSX_PAT`。不要把令牌写进文件或日志。 |
-| 版本 PR | 首次预期从 `0.0.1` 升到稳定版 `0.1.0`，使用 Kettu Web `v0.1.108`。检查版本、英文更新日志、子模块提交、市场 README 和图标。完成下方本地回归。 |
+| `src/` | VS Code 扩展宿主源码（Webview 管理、TCP 帧桥接、配对存储、诊断、引用、Diff 与工作区匹配） |
+| `web/` | Webview 适配桥接（[web/bridge.ts](../web/bridge.ts)），通过 Vite 别名 `@vscode-bridge` 注入上游前端 |
+| `scripts/` | Web 构建期补丁脚本、VSIX 产物校验、发布检测与桌面端烟测脚本 |
+| `test/` | 传输、配对、路径安全、引用重定位、工作区匹配与连接诊断单元测试 |
+| `res/` | 扩展图标与活动栏 / 面板矢量资源 |
+| `upstream/kettu` | 锁定的上游 Kettu Git 子模块（保持工作区干净，不直接修改） |
+| `.kettu-release.json` | 当前锁定的上游正式版标签与完整提交哈希 |
 
-上述权限需要在 Kettu 插件仓库和对应发布者账号配置。其他仓库已有的发布策略和仓库密钥不会自动复用。
+| 命令 | 用途 |
+| --- | --- |
+| `pnpm setup:upstream` | 初始化或同步 `upstream/kettu` 子模块并安装其依赖（`--ignore-scripts --frozen-lockfile`） |
+| `pnpm build` | 依次执行 `pnpm build:extension`（`tsdown`）和 `pnpm build:web`（构建期补丁 + Vite 输出 `dist/web/`） |
+| `pnpm dev` | 监听并重建扩展宿主（修改 `web/` 时单独运行 `pnpm build:web`） |
+| `pnpm lint` | 运行 ESLint 检查 |
+| `pnpm typecheck` | 运行 TypeScript 类型检查（`tsc --noEmit`） |
+| `pnpm test` | 运行 `test/` 与 `scripts/release.test.mjs` 单元测试 |
+| `pnpm test:desktop` | 运行真实 VS Code 与隔离 Kettu 主机的端到端桌面烟测 |
+| `pnpm ext:package` | 自动执行 `vscode:prepublish`（`pnpm build`）、打包 VSIX 并运行 `pnpm check:vsix` |
+| `pnpm check:vsix` | 校验当前版本本地 VSIX 的清单、上游记录、静态资源、许可证与打包边界 |
+| `pnpm changeset` | 生成待发布的 `.changeset/*.md` 变更说明（英文） |
+| `pnpm version:packages` | 消费待发布 Changeset 并更新版本号与 `CHANGELOG.md`（通常由 CI 自动执行） |
 
-## 本地构建与回归
+## 本地开发与构建
 
-使用 Node.js 24、pnpm 10.27.0 和 Git。在扩展仓库根目录执行以下命令。
+使用 Node.js 24、pnpm 10.27.0 和 Git：
 
 ```sh
 pnpm install --frozen-lockfile
@@ -26,68 +38,83 @@ pnpm setup:upstream
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm changeset status
 pnpm ext:package
 ```
 
-`pnpm ext:package` 通过 `vscode:prepublish` 构建宿主和 Web，再检查 VSIX 内的发布者、版本、入口、页面资源、图标、许可证、第三方声明和上游提交。可用 `pnpm check:vsix` 复查与当前版本同名的本地安装包。
+`pnpm ext:package` 会自动触发构建并校验 VSIX 内的发布者、版本、入口、Web 资源、`dist/web/upstream.json`、`third-party-notices.txt`、图标与许可证文件。在 VS Code 中按 `F5` 可先构建再启动扩展开发宿主调试。
 
-首次发布时，在版本 PR 的检出目录验证 `0.1.0`。在普通开发分支打包得到的是当前开发版本。需要提前演练升版时，在独立副本运行 `pnpm version:packages`，这个命令会消耗待发布的 Changeset 并修改清单和日志。
+## 测试与验收
 
-### Windows 桌面回归
+### CI 检查
 
-安装桌面版 VS Code。若无法自动定位，先把 `VSCODE_EXE` 设为 `Code.exe` 绝对路径。以下 PowerShell 命令从解压后的 VSIX 加载扩展，在隔离配置中分别从侧边栏和编辑器首次配对。测试使用本机临时 Kettu 主机与脚本化 Agent。
+[CI](../.github/workflows/ci.yml) 在 `ubuntu-latest`、`windows-latest` 和 `macos-latest` 三平台上执行 `pnpm install --frozen-lockfile`、`pnpm setup:upstream`、`pnpm typecheck` 和 `pnpm test`；其中 Linux 额外核对 `.kettu-release.json` 的上游标签与提交、运行 `pnpm lint` 与 `pnpm ext:package`，Windows 与 macOS 运行 `pnpm build`。
 
-```powershell
-$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-$dir = Join-Path $env:TEMP ("kettu-smoke-" + [guid]::NewGuid())
-$vsix = (Resolve-Path "kettu-vscode-$version.vsix").Path
-[System.IO.Compression.ZipFile]::ExtractToDirectory($vsix, $dir)
-$oldPath = $env:KETTU_SMOKE_EXTENSION_PATH
-$oldOrder = $env:KETTU_SMOKE_EDITOR_FIRST
-try {
-  $env:KETTU_SMOKE_EXTENSION_PATH = Join-Path $dir 'extension'
-  $env:KETTU_SMOKE_EDITOR_FIRST = $null
-  pnpm test:desktop
-  if ($LASTEXITCODE) { throw 'Sidebar-first smoke failed' }
-  $env:KETTU_SMOKE_EDITOR_FIRST = '1'
-  pnpm test:desktop
-  if ($LASTEXITCODE) { throw 'Editor-first smoke failed' }
-} finally {
-  $env:KETTU_SMOKE_EXTENSION_PATH = $oldPath
-  $env:KETTU_SMOKE_EDITOR_FIRST = $oldOrder
-}
+### 单元测试与桌面端烟测
+
+普通改动运行 `pnpm lint`、`pnpm typecheck` 和 `pnpm test`。涉及 Web 入口、连接、配对、编辑器引用或视图生命周期的改动，需在执行 `pnpm build` 后运行桌面端烟测：
+
+```sh
+pnpm build
+pnpm test:desktop
 ```
 
-检查一次批准、两个视图独立连接、历史会话、流式回复、重载恢复和忘记配对。未设置 `KETTU_SMOKE_EXTENSION_PATH` 时使用当前源码目录的构建。另用实际 Kettu Desktop 和测试项目核对工具审批、取消生成和同步。
+桌面烟测依赖本机桌面版 VS Code，会启动独立的临时 VS Code 配置、Kettu RemoteServer、AgentHost 和脚本化测试 Agent（不连接日常 Kettu 账号，也不调用真实模型），验证单次配对、双视图连接、已有会话流式回复、编辑器选区引用与单步撤销、草稿芯片跳回、工作区自动匹配、重载恢复和忘记配对。常用环境变量：
 
-## 日常发布
+- `VSCODE_EXE`：无法从 `PATH` 自动找到 VS Code 时，指定本机 `Code.exe` 绝对路径。
+- `KETTU_SMOKE_EDITOR_FIRST=1`：切换为“先从编辑器配对、再打开侧边栏”的顺序（未设置时默认侧边栏优先）。发布或大改动前建议两种配对顺序各跑一遍。
+- `KETTU_SMOKE_EXTENSION_PATH`：指向从 VSIX 解压出的 `extension` 目录，用于验证成品包不依赖源码目录；未设置时加载当前工作区构建结果。
 
-1. 有用户可见的改动时运行 `pnpm changeset`，选择 `kettu-vscode`，用英文描述变化。修复选 patch，新能力选 minor，不兼容变更评估 major。将生成的 Markdown 随代码提交。纯内部维护可不加 Changeset。
-2. 普通 PR 和合入 `master` 后的日常 [CI](../.github/workflows/ci.yml) 在 Linux、Windows 上执行类型检查、测试和构建。Linux 还检查上游标签、运行 ESLint 并打包。主分支检查通过后 Changesets 创建或更新 `changeset-release/master` 分支上的版本 PR。为避免排队阻塞升版，macOS 只在合并版本 PR 后运行。
-3. 检查版本 PR 中的 `package.json`、`CHANGELOG.md` 和被消耗的 Changeset。完成上述清单后合并。无需手动改版本、打标签或发布 npm 包。
-4. 发布任务验证合并提交来自本仓库的版本分支、稳定版本递增且没有待发布条目。三平台检查通过后，将 Linux 检查过的 VSIX 上传至 [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases)。发布说明包含本次更新、上游标签和提交、VSIX 的 SHA256。
-5. 两个市场独立下载并校验同一份安装包。检查 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=BINGWU2003.kettu-vscode) 和 [Open VSX](https://open-vsx.org/extension/BINGWU2003/kettu-vscode) 的版本、安装和详情页。首次发布前链接可能尚不可用。
+### 实机手工验收
 
-## 失败恢复
-
-| 现象 | 处理方式 |
-| --- | --- |
-| 没有版本 PR | 确认 `pnpm changeset status` 有变更、Linux 和 Windows 检查通过且 GitHub 允许 Actions 创建 PR。修复权限后重跑失败任务。 |
-| 版本检测失败 | 核对合并提交、来源分支、版本与未消费的 Changeset。直接改版本、回退版本或把版本 PR 的提交单独摘取到主分支均不能发版。 |
-| 一个市场失败 | 修复对应 OIDC 策略或 `OVSX_PAT` 后，在原运行中选择 `Re-run failed jobs`。缺失令牌会明确失败。已发布的相同版本会跳过。 |
-| 整次运行重试 | 如果标签已存在，只复用同一提交的正式 Release 和已记录校验值的原始附件。即使重新构建产生不同字节，也不会覆盖原包。 |
-| 同名标签指向别处、Release 不完整或校验失败 | 暂停发版，人工核对提交、发布说明和附件来源。不要移动标签或覆盖市场版本。需要修改已发布代码时新增修复 Changeset。 |
+在日常使用的 Kettu Desktop 上使用测试项目与真实 Agent 核对：工具审批、取消生成、与桌面端实时同步，以及升级后旧配对记录能否无感恢复。
 
 ## 升级 Kettu Web
 
-扩展与上游分别管理版本。发布期间只使用 [版本记录](../.kettu-release.json) 和 Git 子模块固定的源码。升级时先确认子模块没有本地改动，再选定上游标签。例如复检首发版本可执行以下命令。
+扩展与上游分别管理版本，构建只使用 [.kettu-release.json](../.kettu-release.json) 和 `upstream/kettu` 子模块固定的源码。升级前确认子模块无本地改动，再检出目标标签：
 
 ```sh
 git -C upstream/kettu status --short
-git -C upstream/kettu fetch --depth 1 origin refs/tags/v0.1.108
+git -C upstream/kettu fetch --depth 1 origin refs/tags/<tag>
 git -C upstream/kettu checkout --detach FETCH_HEAD
 git -C upstream/kettu rev-parse HEAD
 ```
 
-同步更新子模块指针和 `.kettu-release.json` 的 `tag`、`commit`，检查上游许可、[Web 适配](../scripts/build-web.mjs)、传输和配对兼容性。先暂存新的子模块指针，再执行 `pnpm setup:upstream`，否则 Git 会恢复索引记录的旧提交。重新构建、运行两种桌面回归并验证旧配对记录。将升级说明写入 Changeset。
+随后按顺序完成以下操作：
+
+1. 同步更新 `.kettu-release.json` 的 `tag` 和 `commit`，并**先暂存** `upstream/kettu` 子模块指针（`git add upstream/kettu`），再运行 `pnpm setup:upstream`（否则 Git 会把子模块还原为旧索引提交）。
+2. 检查上游许可变化，按 [Web 差异说明](web-diff-summary.md) 核对 [scripts/build-web.mjs](../scripts/build-web.mjs)、传输桥接与配对兼容性。
+3. 运行 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm ext:package` 以及两种配对顺序的 `pnpm test:desktop`，并验证旧配对记录。
+4. 同步更新中英文 README 的上游版本徽章，并将升级说明写入 Changeset。
+
+## 自动发布
+
+发布工作流定义在 [release.yml](../.github/workflows/release.yml)（版本检测与 Release Notes 生成见 [scripts/release.mjs](../scripts/release.mjs)）。
+
+### 仓库与市场凭据配置
+
+- **GitHub Actions**：在仓库 Actions 设置中启用 Actions 并勾选 `Allow GitHub Actions to create and approve pull requests`（无需自定义 GitHub PAT）。
+- **Visual Studio Marketplace**：在 [发布者后台](https://marketplace.visualstudio.com/manage) 为 `BINGWU2003` 配置 Trusted Publishing（Owner 填 `BINGWU2003`，仓库填 `kettu-vscode`，工作流填 `release.yml`，Environment 留空）。仅 `marketplace` 任务申请 `id-token: write`，无需 `VSCE_PAT`。
+- **Eclipse Open VSX**：签署发布者协议并确认具备 `BINGWU2003` 命名空间权限后，在仓库 Actions Secrets 中配置 `OVSX_PAT`（缺失时 `open-vsx` 任务会明确报错失败）。
+
+### 常规发版流程
+
+1. 有用户可见改动时运行 `pnpm changeset`，选择 `kettu-vscode` 并用英文编写变更说明，将生成的 `.changeset/*.md` 随代码合入 `master`（纯内部维护可不加 Changeset）。
+2. 合入 `master` 后，三平台 CI 通过即由 Changesets 自动创建或更新 `changeset-release/master` 分支的版本 PR。
+3. 核对版本 PR 中的 `package.json`、`CHANGELOG.md` 与被消耗的 Changeset，确认许可与本地回归后合并（无需手动改版本号或打标签）。
+4. 合并版本 PR 后，`detect` 校验合并来源与稳定版本递增，三平台 CI 通过后将 Linux 检查过的 VSIX 发布至 [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases)（附带上游版本、提交与 VSIX SHA-256），随后 `marketplace` 与 `open-vsx` 独立下载、校验同一份 VSIX 并以 `--skip-duplicate` 发布。
+
+### 失败恢复
+
+| 现象 | 处理方式 |
+| --- | --- |
+| 没有版本 PR | 检查 `pnpm changeset status`、三平台 CI 结果，以及 GitHub Actions 创建 PR 权限，修复后重跑失败任务。 |
+| 版本检测失败 | 仅允许合并 `changeset-release/master` 版本 PR 递增稳定版本；直接手改版本、回退版本或保留未消费 Changeset 均会拒绝发版。 |
+| 单个市场发布失败 | 修复对应 OIDC 策略或 `OVSX_PAT` 后，在原运行中点击 **Re-run failed jobs**；已发布版本会自动跳过。 |
+| 整次运行重试 / 标签异常 | 同一提交的正式 Release 会复用原附件及已记录 SHA-256；若同名标签指向其他提交或校验失败，立即人工核对，切勿覆盖已发布版本，需要修复时新增 Changeset。 |
+
+## 升级与发版文档核对项
+
+- **升级上游版本后**：手动同步更新 [README.md](../README.md) 与 [README.zh-CN.md](../README.zh-CN.md) 顶部的 `Kettu` 版本徽章。
+- **修改构建补丁或适配模块后**：同步更新 [Web 差异说明](web-diff-summary.md) 中的补丁清单、模块列表与升级不变量。
+- **增删命令、快捷键或设置项后**：同步更新 [README.md](../README.md) 与 [README.zh-CN.md](../README.zh-CN.md) 的对应表格与说明。
+- **公开发布构建产物前**：核对 [AGPL-3.0-only](../LICENSE.kettu)、[模板 MIT](../LICENSE.md) 与 [affectUI 附加条款](../LICENSE-EXCEPTION)，确认组件再分发、品牌素材授权与对应源码提供方式。
