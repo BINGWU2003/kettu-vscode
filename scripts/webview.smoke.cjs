@@ -112,26 +112,29 @@ exports.run = async function () {
 
     for (let i = 0; i < 40; i++) {
       const textB = await composerText(editorFrame)
-      if (textB.includes('unsavedA') && textB.includes('unsavedB'))
+      if (textB.includes('sample.ts') && (textB.includes('1-2') || textB.includes('1–2')))
         break
       await delay(150)
     }
     const textBAfter = await composerText(editorFrame)
     const textAAfter = await composerText(sidebarFrame)
-    if (!textBAfter.includes('keep-draft-B') || !textBAfter.includes('unsavedA') || !textBAfter.includes('unsavedB'))
-      throw new Error(`Expected session B draft to preserve existing text and insert unsaved code, got: ${textBAfter}`)
+    if (!textBAfter.includes('keep-draft-B') || !textBAfter.includes('sample.ts'))
+      throw new Error(`Expected session B draft to preserve existing text and insert compact reference, got: ${textBAfter}`)
     if (!textBAfter.includes('1-2') && !textBAfter.includes('1–2'))
       throw new Error(`Expected line range 1-2 without overcounting, got: ${textBAfter}`)
-    if (textAAfter.includes('unsavedA'))
+    if (textBAfter.includes('unsavedA') || textBAfter.includes('```'))
+      throw new Error(`Expected compact reference without fenced code block, got: ${textBAfter}`)
+    if (textAAfter.includes('sample.ts'))
       throw new Error(`Session A draft should stay untouched, got: ${textAAfter}`)
-    console.log('Verified unsaved selection inserted only into most recently focused view (session B)')
+    console.log('Verified compact selection reference inserted only into most recently focused view (session B)')
 
-    // Undo in session B should remove inserted snippet while preserving original draft
-    await editorInput.click({ timeout: 5000 })
+    // Undo in session B should remove inserted reference while preserving original draft
+    const editorBox = await editorInput.boundingBox()
+    await editorInput.click({ position: { x: Math.max(4, Math.floor((editorBox?.width ?? 20) - 8)), y: 10 }, timeout: 5000 })
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
     await delay(300)
     const textBUndo = await composerText(editorFrame)
-    if (!textBUndo.includes('keep-draft-B') || textBUndo.includes('unsavedA'))
+    if (!textBUndo.includes('keep-draft-B') || textBUndo.includes('sample.ts'))
       throw new Error(`Undo did not restore original draft in session B, got: ${textBUndo}`)
     console.log('Verified undo restores original draft in session B')
 
@@ -143,15 +146,15 @@ exports.run = async function () {
     await vscode.commands.executeCommand('kettu.reference')
     for (let i = 0; i < 40; i++) {
       const textA = await composerText(sidebarFrame)
-      if (textA.includes('unsavedA'))
+      if (textA.includes('sample.ts'))
         break
       await delay(150)
     }
     const textASwapped = await composerText(sidebarFrame)
     const textBSwapped = await composerText(editorFrame)
-    if (!textASwapped.includes('unsavedA') || textBSwapped.includes('unsavedA'))
+    if (!textASwapped.includes('sample.ts') || textASwapped.includes('unsavedA') || textBSwapped.includes('sample.ts'))
       throw new Error(`Focus swap failed. A=${textASwapped} B=${textBSwapped}`)
-    console.log('Verified focus swap routes reference to sidebar (session A)')
+    console.log('Verified focus swap routes compact reference to sidebar (session A)')
 
     // Stage 2.2: Click the inserted @sample.ts:1-2 chip in session A and verify VS Code jumps back to sample.ts with lines 1-2 selected
     const chip = sidebarFrame.locator('.cm-chip', { hasText: 'sample.ts' }).first()
@@ -174,8 +177,9 @@ exports.run = async function () {
       throw new Error(`Expected the original partial-line range after jumping back, got ${JSON.stringify(jumped.selection)}`)
     console.log('Verified clicking draft code reference chip jumps back to VS Code with exact selection')
 
-    // Undo inserted snippet in session A before sending the normal smoke message
-    await sidebarInput.click({ timeout: 5000 })
+    // Undo inserted reference in session A before sending the normal smoke message
+    const sidebarBox = await sidebarInput.boundingBox()
+    await sidebarInput.click({ position: { x: Math.max(4, Math.floor((sidebarBox?.width ?? 20) - 8)), y: 10 }, timeout: 5000 })
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
     await delay(200)
 

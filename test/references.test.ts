@@ -20,28 +20,30 @@ describe('selectionLineRange', () => {
 })
 
 describe('reference formatting', () => {
-  it('formats in-project selection with native @file:line header and normalized fenced code block', () => {
+  it('formats in-project selection as a compact @file:line reference without a code block', () => {
     const out = formatSelectionReference({
       pathLabel: 'src/中文/demo.ts',
       inTargetProject: true,
-      languageId: 'typescript',
       startLine: 10,
       endLine: 11,
-      text: 'const a = 1\r\nconst b = 2\r\n',
     })
-    expect(out).toBe('@src/中文/demo.ts:10-11\n```typescript\nconst a = 1\nconst b = 2\n```')
+    expect(out).toBe('@src/中文/demo.ts:10-11')
+    expect(formatSelectionReference({
+      pathLabel: 'src/clock.ts',
+      inTargetProject: true,
+      startLine: 2,
+      endLine: 2,
+    })).toBe('@src/clock.ts:2')
   })
 
-  it('uses backtick header for paths with spaces or outside target project and escapes nested fences', () => {
+  it('uses backtick header for paths with spaces or outside target project without a code block', () => {
     const out = formatSelectionReference({
       pathLabel: 'my docs/example file.md',
       inTargetProject: true,
-      languageId: 'markdown',
       startLine: 1,
       endLine: 3,
-      text: '```ts\nconst x = 1\n```',
     })
-    expect(out).toBe('`my docs/example file.md:1-3`\n````markdown\n```ts\nconst x = 1\n```\n````')
+    expect(out).toBe('`my docs/example file.md:1-3`')
   })
 
   it('formats deduplicated file and folder lists with appropriate mention syntax', () => {

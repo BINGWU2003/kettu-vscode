@@ -108,41 +108,22 @@ function isAbsoluteLike(pathLabel: string): boolean {
   return pathLabel.startsWith('/') || /^[a-z]:[\\/]/i.test(pathLabel)
 }
 
-/**
- * Picks a Markdown fence of backticks longer than any backtick run inside `code`.
- */
-function pickFence(code: string): string {
-  let maxRun = 2
-  for (const match of code.matchAll(/`+/g)) {
-    if (match[0].length > maxRun)
-      maxRun = match[0].length
-  }
-  return '`'.repeat(maxRun + 1)
-}
-
 export interface SelectionReferenceInput {
   pathLabel: string
   inTargetProject: boolean
-  languageId?: string
   startLine: number
   endLine: number
-  text: string
 }
 
 /**
- * Formats a code selection into a Kettu-friendly reference block:
- * - `@relPath:start-end` header (when inside target project & mention-safe) or backtick path
- * - Fenced code block preserving exact buffer text (including unsaved edits & normalized line endings)
+ * Formats a code selection into a compact Kettu path+line reference:
+ * `@relPath:start-end` (when inside target project & mention-safe) or a backtick path.
  */
 export function formatSelectionReference(input: SelectionReferenceInput): string {
-  const header = formatPathHeader(input.pathLabel, input.inTargetProject, {
+  return formatPathHeader(input.pathLabel, input.inTargetProject, {
     startLine: input.startLine,
     endLine: input.endLine,
   })
-  const normalized = normalizeLineEndings(input.text).replace(/\n$/, '')
-  const lang = (input.languageId || '').replace(/[^\w+-]/g, '')
-  const fence = pickFence(normalized)
-  return `${header}\n${fence}${lang}\n${normalized}\n${fence}`
 }
 
 export interface FileReferenceItem {
@@ -181,6 +162,8 @@ export interface ReferenceSnapshot {
   startLine: number
   startColumn: number
   endLine: number
+  endPosLine?: number
+  endColumn?: number
   text: string
 }
 
