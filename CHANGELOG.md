@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.4.0
+
+### Minor Changes
+
+- 719bb05: Default to opening workspace files and diffs in VS Code while keeping outside paths in Kettu. Existing explicit file opening preferences remain in effect.
+
 ## 0.3.5
 
 ### Patch Changes
