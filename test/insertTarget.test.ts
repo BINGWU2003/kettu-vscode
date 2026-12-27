@@ -1,4 +1,4 @@
-import type { WebviewComposerState } from '../src/protocol'
+import type { WebviewComposerState } from '../shared/protocol'
 import { afterEach, expect, it, vi } from 'vitest'
 import { isCurrentTarget, waitForInsertTarget } from '../src/insertTarget'
 

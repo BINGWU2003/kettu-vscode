@@ -1,5 +1,5 @@
+import type { WorkspaceProjectInfo, WorkspaceSessionInfo } from '../shared/protocol'
 import type { DetectedGitWorktree } from './paths'
-import type { WorkspaceProjectInfo, WorkspaceSessionInfo } from './protocol'
 import process from 'node:process'
 import { isPathEqualOrInside, normalizePathKey } from './paths'
 

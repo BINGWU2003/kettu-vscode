@@ -1,8 +1,8 @@
+import type { WorkspaceSnapshot } from '../shared/protocol'
 import type { createEditor } from './editor'
 import type { createPairings } from './pairing'
-import type { WorkspaceSnapshot } from './protocol'
 import type { ManagedView } from './view'
-import { parseViewMessage } from './protocol'
+import { parseViewMessage } from '../shared/protocol'
 
 export interface ViewHandlers {
   editor: ReturnType<typeof createEditor>

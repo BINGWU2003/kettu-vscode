@@ -1,7 +1,7 @@
 import type { Memento, TextDocument } from 'vscode'
+import type { OpenDiffPayload, OpenFilePayload, RevealFolderPayload } from '../shared/protocol'
 import type { KettuDiffProvider } from './diff'
 import type { Messages } from './i18n'
-import type { OpenDiffPayload, OpenFilePayload, RevealFolderPayload } from './protocol'
 import { basename } from 'node:path'
 import { commands, Position, Range, Selection, Uri, ViewColumn, window, workspace } from 'vscode'
 import { resolveVerifiedLocalPath } from './paths'
@@ -45,7 +45,7 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
   }
 
   async function handleOpenFile(payload: OpenFilePayload): Promise<boolean> {
-    if (configuredFileOpenMode() === 'kettu')
+    if (configuredFileOpenMode() === 'preview')
       return false
     const verified = await resolveVerifiedLocalPath({
       projectPath: payload.projectPath,
@@ -62,7 +62,7 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
       return false
     }
     if (verified.status === 'outside') {
-      if (configuredFileOpenMode() === 'auto')
+      if (configuredFileOpenMode() === 'workspace')
         return false
       const decision = await confirmOutsideWorkspace(verified.fsPath)
       if (decision === 'kettu')
@@ -124,7 +124,7 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
   }
 
   async function handleOpenDiff(payload: OpenDiffPayload): Promise<boolean> {
-    if (configuredFileOpenMode() === 'kettu' || payload.binary || payload.tooLarge)
+    if (configuredFileOpenMode() === 'preview' || payload.binary || payload.tooLarge)
       return false
 
     const verified = await resolveVerifiedLocalPath({
@@ -136,7 +136,7 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
     if (verified.status === 'unverified')
       return false
     if (verified.status === 'outside') {
-      if (configuredFileOpenMode() === 'auto')
+      if (configuredFileOpenMode() === 'workspace')
         return false
       const decision = await confirmOutsideWorkspace(verified.fsPath)
       if (decision === 'kettu')
@@ -145,7 +145,7 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
         return true
     }
 
-    if (verified.status === 'missing' && !verified.inWorkspace && configuredFileOpenMode() === 'auto')
+    if (verified.status === 'missing' && !verified.inWorkspace && configuredFileOpenMode() === 'workspace')
       return false
 
     const leftUri = diffProvider.register(payload.oldPath || payload.path, payload.oldText ?? '')
@@ -165,7 +165,7 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
   }
 
   async function handleRevealFolder(payload: RevealFolderPayload): Promise<boolean> {
-    if (configuredFileOpenMode() === 'kettu')
+    if (configuredFileOpenMode() === 'preview')
       return false
     const verified = await resolveVerifiedLocalPath({
       projectPath: payload.projectPath,

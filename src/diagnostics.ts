@@ -1,4 +1,4 @@
-import type { LinkStatePayload } from './protocol'
+import type { LinkStatePayload } from '../shared/protocol'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'

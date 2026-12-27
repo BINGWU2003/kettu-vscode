@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { parseHostMessage, parseViewMessage } from '../src/protocol'
-import { createRpc } from '../src/rpc'
+import { parseHostMessage, parseViewMessage } from '../shared/protocol'
+import { createRpc } from '../shared/rpc'
 
 it('validates the channel, discriminant and nested data before dispatch', () => {
   const file = { channel: 'a', type: 'host.openFile', request: '1', payload: { projectPath: '/app', path: 'main.ts', line: 1 } }

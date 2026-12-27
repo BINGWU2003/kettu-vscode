@@ -41,6 +41,6 @@ for (const match of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g))
   entry(`dist/web/${match[1]}`)
 
 for (const path of Object.keys(zip))
-  assert(!/^extension\/(?:src|test|upstream|node_modules|scripts|\.github)\//.test(path), path)
+  assert(!/^extension\/(?:src|shared|web|test|upstream|node_modules|scripts|\.github)\//.test(path), path)
 
 console.log(`Verified ${file} with Kettu ${pin.tag} (${pin.commit.slice(0, 8)})`)

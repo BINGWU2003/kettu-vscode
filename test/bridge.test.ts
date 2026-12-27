@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createRpc } from '../src/rpc'
+import { createRpc } from '../shared/rpc'
 
 afterEach(() => {
   vi.unstubAllGlobals()
