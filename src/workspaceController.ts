@@ -1,5 +1,5 @@
+import type { WorkspaceSnapshot } from '../shared/protocol'
 import type { Messages } from './i18n'
-import type { WorkspaceSnapshot } from './protocol'
 import type { ManagedView } from './view'
 import type { WorkspaceOption } from './workspace'
 import { basename } from 'node:path'

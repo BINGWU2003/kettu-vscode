@@ -45,6 +45,16 @@ jobs:
         run: pnpm build
       - if: runner.os == 'Linux'
         run: pnpm ext:package
+      - name: Test in desktop VS Code
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'vscode'
+          Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $folder
+          $env:VSCODE_EXE = Join-Path $folder 'Code.exe'
+          pnpm test:integration
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux' && inputs.version != ''
         with:

@@ -1,5 +1,5 @@
+import type { WebviewComposerState } from '../shared/protocol'
 import type { DiagnosticInput } from './diagnostics'
-import type { WebviewComposerState } from './protocol'
 
 interface InsertView extends DiagnosticInput {
   kind: 'sidebar' | 'editor'

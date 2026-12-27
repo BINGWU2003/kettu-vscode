@@ -13,7 +13,7 @@
 
 ## 构建期补丁清单
 
-以下均为 [scripts/build-web.mjs](../scripts/build-web.mjs) 在 `upstream/kettu/src/` 下按路径匹配的构建期补丁：
+以下均为 [补丁模块](../scripts/patches) 与 [scripts/build-web.mjs](../scripts/build-web.mjs) 在 `upstream/kettu/src/` 下按路径匹配的构建期补丁：
 
 | 功能分组 | 上游目标文件 | 适配要点 |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 ## 链接、引用与工作区行为规则
 
 - **代码与文件引用**：`kettu.reference`（`Alt+J` / `Option+J`）在命令触发时捕获本地文件的选区行号、起止列与文本快照（用于点击草稿 Chip 精确跳回与重定位），也可读取资源管理器多选。等待输入框就绪最多 8 秒。等待期间目标视图关闭、重载或切换会话时取消插入。宿主发送前与 Webview 插入前均会核对目标会话和项目。项目内不含空格及中文标点的路径格式化为精简的 `@relPath:start-end`（不展开代码块），其余使用反引号路径；自动跳过二进制文件与超过 1 MB 的文件。插入经由上游 `insert-at-caret` 事件完成，支持单步撤销且不自动发送。
-- **文件跳转与原生 Diff**：默认 `kettu.fileOpenMode = "vscode"`。设为 `auto` 时仅工作区内路径交给 VS Code，设为 `kettu` 时完全交回上游。草稿芯片点击时读取对应的围栏代码块。[选区索引](../src/selectionHistory.ts) 在工作区保存最近 100 条路径、行号与正文的组合摘要、起始列和末尾换行标记，不保存源码和路径明文。优先核对原始字符范围，移动后仅接受唯一文本匹配，失败时回退到 Kettu；Diff 复用上游 `git.fileDiff` 并通过只读虚拟文档 `kettu-diff:` 打开（最多缓存 60 份，二进制或超大 Diff 回退到 Kettu 预览）；所有本机路径均经 `fs.realpath` 与边界校验，工作区外路径弹确认框，无法定位时回退 Kettu 预览。
+- **文件跳转与原生 Diff**：默认 `kettu.fileOpenMode = "auto"`，仅工作区内路径交给 VS Code。设为 `vscode` 时工作区外文件需确认，设为 `kettu` 时完全交回上游。草稿芯片点击时读取对应的围栏代码块。[选区索引](../src/selectionHistory.ts) 在工作区保存最近 100 条路径、行号与正文的组合摘要、起始列和末尾换行标记，不保存源码和路径明文。优先核对原始字符范围，移动后仅接受唯一文本匹配，失败时回退到 Kettu；Diff 复用上游 `git.fileDiff` 并通过只读虚拟文档 `kettu-diff:` 打开（最多缓存 60 份，二进制或超大 Diff 回退到 Kettu 预览）；所有本机路径均经 `fs.realpath` 与边界校验，工作区外路径弹确认框，无法定位时回退 Kettu 预览。
 - **工作区与 Git Worktree 匹配**：项目和会话加载完成后上报快照，按“已有 Worktree 会话 → 关联主项目已存在的 Worktree（新建会话并预选）→ 项目根精确/最近祖先匹配 → 未匹配时按 `kettu.addWorkspaceMode` 处理第一个本机目录”顺序处理；多个候选项目由用户选择，双视图共享同一端口下的选择。用户手动导航或当前草稿非空时不强制切换。
 - **共享配对与诊断**：按端口使用键 `kettu.device.v1.127.0.0.1:<port>` 在 SecretStorage 中串行读写设备凭据，私钥导入为不可导出密钥并清零临时缓冲；首次探测完成前显示“连接中”。探测后结合端口、Socket 错误、凭据健康度与 HostLink 状态更新诊断，普通断线保留配对。
 
@@ -39,7 +39,7 @@
 ### 扩展宿主（`src/`）
 
 - [src/index.ts](../src/index.ts) 负责注册命令、组合模块并协调视图焦点。[src/view.ts](../src/view.ts) 负责页面生成、重载和销毁。[src/settings.ts](../src/settings.ts) 读取扩展配置和工作区路径。
-- [src/protocol.ts](../src/protocol.ts) 使用 Valibot 定义双向消息格式，并从中推导 TypeScript 类型。[src/router.ts](../src/router.ts) 将已校验的消息分派给宿主处理器。[src/rpc.ts](../src/rpc.ts) 按页面通道、请求 ID 和响应类型关联请求。重载或销毁会拒绝待处理请求并清除定时器。二进制传输帧继续由独立的传输桥接处理。
+- [shared/protocol.ts](../shared/protocol.ts) 使用 Valibot 定义双向消息格式，并从中推导 TypeScript 类型。[src/router.ts](../src/router.ts) 将已校验的消息分派给宿主处理器。[shared/rpc.ts](../shared/rpc.ts) 按页面通道、请求 ID 和响应类型关联请求。重载或销毁会拒绝待处理请求并清除定时器。二进制传输帧继续由独立的传输桥接处理。
 - [src/connection.ts](../src/connection.ts) 合并同一端口配置下并发的探测请求，并在断开时每 6 秒重新发现自动端口。端口不变时由 HostLink 重试，已有草稿、锁定、凭据不可用、明确停止或使用手动端口时暂停探测。[src/statusBar.ts](../src/statusBar.ts) 展示最近使用视图的诊断和恢复操作。[src/i18n.ts](../src/i18n.ts) 提供中英文提示。
 - [src/referenceCommand.ts](../src/referenceCommand.ts) 捕获选区并处理资源管理器多选。[src/insertTarget.ts](../src/insertTarget.ts) 等待并核对目标视图。[src/editor.ts](../src/editor.ts) 处理本地文件、目录和 Diff 导航。[src/workspaceController.ts](../src/workspaceController.ts) 负责匹配后的会话跳转和项目添加。
 - **传输、配对与诊断**：[src/transport.ts](../src/transport.ts)（复用上游 `streamTransport` 建立 `127.0.0.1` TCP 帧桥接，单视图最多 12 条并发连接）、[src/pairing.ts](../src/pairing.ts)（SecretStorage 串行配对状态机）、[src/diagnostics.ts](../src/diagnostics.ts)（桌面端 `settings.json` 端口探测与诊断状态解析）。

@@ -42,6 +42,8 @@ exports.run = async function () {
 
   try {
     await vscode.commands.executeCommand('kettu.editor')
+    if (vscode.workspace.getConfiguration('kettu').get('fileOpenMode') !== 'auto')
+      throw new Error('Expected workspace-only navigation in a fresh profile')
     const initialEditor = await waitForView(f => f.locator('#pairing-link').isVisible())
     await vscode.commands.executeCommand('kettu.open')
     const initialSidebar = await waitForView(async f => f !== initialEditor && await f.locator('#pairing-link').isVisible())

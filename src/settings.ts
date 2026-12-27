@@ -1,13 +1,13 @@
-import type { FileOpenMode } from './protocol'
+import type { FileOpenMode } from '../shared/protocol'
 import { workspace } from 'vscode'
+import { normalizeFileMode } from './fileMode'
 
 export function configuredPort(): number {
   return workspace.getConfiguration('kettu').get<number>('port', 0)
 }
 
 export function configuredFileOpenMode(): FileOpenMode {
-  const mode = workspace.getConfiguration('kettu').get<FileOpenMode>('fileOpenMode', 'vscode')
-  return mode === 'kettu' || mode === 'auto' ? mode : 'vscode'
+  return normalizeFileMode(workspace.getConfiguration('kettu').get('fileOpenMode'))
 }
 
 export function configuredAutoOpenWorkspace(): boolean {

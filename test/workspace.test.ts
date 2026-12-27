@@ -1,4 +1,4 @@
-import type { WorkspaceProjectInfo, WorkspaceSessionInfo } from '../src/protocol'
+import type { WorkspaceProjectInfo, WorkspaceSessionInfo } from '../shared/protocol'
 import { describe, expect, it } from 'vitest'
 import { matchWorkspaceTarget, workspaceOptions } from '../src/workspace'
 

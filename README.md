@@ -29,7 +29,7 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 - **Views & conversations** — The sidebar and editor tab can show different conversations simultaneously while sharing one paired device identity per port. In a narrow sidebar, use the conversation drawer at the top left.
 - **Code & file references** — Select code in an editor and press `Alt+J` (`Option+J` on macOS) or right-click **Reference in Kettu** to insert a compact file and line reference (`@path:line`) without pasting a code block into the most recently focused Kettu draft, with single-step undo and no auto-send. Without a selection, the shortcut and Command Palette reference the active file. The editor context menu references the current nonblank line or the file on a blank line. Click a draft chip to select the original code, even after a move if the text still has a unique match.
 - **Explorer references** — Select one or more files or folders in the Explorer, right-click, and choose **Reference in Kettu** to add them to the draft. Binary files and files larger than 1 MB are skipped with a notice.
-- **File links & native diffs** — Clicking file links, draft code references, folders, or diffs opens them natively in VS Code by default (`kettu.fileOpenMode = "vscode"`), prompting before opening paths outside the workspace and falling back to Kettu preview if a file or snippet cannot be located.
+- **File links & native diffs** — The default `auto` mode opens workspace files, references, folders and diffs in VS Code. Other paths stay in Kettu. Explicit preferences are preserved.
 - **Connection diagnostics** — Check the status bar indicator or run `Kettu: Connection Status` to inspect local issues (desktop offline, direct disabled, port unreachable, revoked pairing, credentials error, or version mismatch) and run quick recovery actions.
 
 ## Commands and shortcuts
@@ -51,7 +51,7 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 | Setting | Scope | Default | Description |
 | --- | --- | --- | --- |
 | `kettu.port` | Machine | `0` | Local Kettu direct TCP port on `127.0.0.1`. Use `0` to read the port from local Kettu Desktop settings, or set an explicit port for custom data directories or a local daemon. |
-| `kettu.fileOpenMode` | User / Workspace | `vscode` | Controls where clicked file links, draft code references, folders, and diffs open: `vscode` opens natively in VS Code (with outside-workspace confirmation and fallback), `auto` opens only workspace paths in VS Code and previews other paths in Kettu, and `kettu` keeps them inside Kettu. |
+| `kettu.fileOpenMode` | User / Workspace | `auto` | Controls where clicked file links, draft code references, folders, and diffs open: `vscode` opens natively in VS Code (with outside-workspace confirmation and fallback), `auto` opens only workspace paths in VS Code and previews other paths in Kettu, and `kettu` keeps them inside Kettu. |
 | `kettu.enableReferenceShortcut` | Application | `true` | Disable the default shortcut to avoid conflicts with another extension. |
 | `kettu.addWorkspaceMode` | Machine | `prompt` | When matching is enabled but no project matches, `prompt` asks first, `always` adds the first local folder automatically, and `never` leaves it for manual addition. |
 | `kettu.autoOpenWorkspace` | User / Workspace | `true` | Automatically matches open VS Code workspaces and Git worktrees to Kettu projects and sessions without interrupting manual navigation or existing drafts. |

@@ -169,7 +169,7 @@
             "auto",
             "kettu"
           ],
-          "default": "vscode",
+          "default": "auto",
           "description": "Where to open clicked file links, draft code references, and diffs from Kettu.",
           "enumDescriptions": [
             "Open in VS Code and ask about files outside the workspace.",
@@ -207,6 +207,7 @@
     "dev": "tsdown --watch --sourcemap",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:integration": "pnpm test:desktop",
     "test:desktop": "cd upstream/kettu && node node_modules/vitest/vitest.mjs run --config ../../scripts/smoke.config.mjs",
     "typecheck": "tsc --noEmit",
     "vscode:prepublish": "pnpm build",

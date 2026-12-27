@@ -7,6 +7,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | `src/` | VS Code 扩展宿主源码（Webview 管理、TCP 帧桥接、配对存储、诊断、引用、Diff 与工作区匹配） |
+| `shared/` | 双端协议、消息校验与 RPC，不依赖 VS Code API |
 | `web/` | Webview 适配桥接（[web/bridge.ts](../web/bridge.ts)），通过 Vite 别名 `@vscode-bridge` 注入上游前端 |
 | `scripts/` | Web 构建期补丁脚本、VSIX 产物校验、发布检测与桌面端烟测脚本 |
 | `test/` | 宿主命令、视图切换、Webview 消息与 RPC、传输、配对、路径安全、引用重定位、工作区匹配与连接诊断测试 |
@@ -23,7 +24,7 @@
 | `pnpm lint` | 运行 ESLint 检查 |
 | `pnpm typecheck` | 运行 TypeScript 类型检查（`tsc --noEmit`） |
 | `pnpm test` | 运行 `test/` 与 `scripts/*.test.mjs` 单元测试 |
-| `pnpm test:desktop` | 运行真实 VS Code 与隔离 Kettu 主机的端到端桌面烟测 |
+| `pnpm test:integration`（兼容 `pnpm test:desktop`） | 运行真实 VS Code 与隔离 Kettu 主机的端到端桌面烟测 |
 | `pnpm ext:package` | 自动执行 `vscode:prepublish`（`pnpm build`）、打包 VSIX 并运行 `pnpm check:vsix` |
 | `pnpm check:vsix` | 校验当前版本本地 VSIX 的清单、上游记录、静态资源、许可证与打包边界 |
 | `pnpm changeset` | 生成待发布的 `.changeset/*.md` 变更说明（英文） |
