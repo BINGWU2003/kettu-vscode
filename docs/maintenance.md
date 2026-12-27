@@ -80,9 +80,9 @@ pnpm test:desktop
 | 命令 | 行为 |
 | --- | --- |
 | `pnpm update:upstream --check` | 核对当前正式 Release 与 Git 标签，列出近期版本 |
-| `pnpm update:upstream --check --tag v0.1.109` | 只读核对指定候选版本 |
+| `pnpm update:upstream --check --tag v0.1.110` | 只读核对指定候选版本 |
 | `pnpm update:upstream` | 在交互式终端中选择版本并确认，回车可取消 |
-| `pnpm update:upstream --tag v0.1.109` | 切换到指定正式版并验证，指定当前版本时直接验证 |
+| `pnpm update:upstream --tag v0.1.110` | 切换到指定正式版并验证，指定当前版本时直接验证 |
 | `pnpm update:upstream --latest` | 选择 GitHub 最新正式版并验证 |
 
 匿名 API 限流时，脚本尝试通过本机已登录的 `gh` 读取发布信息，也支持 `GH_TOKEN` 或 `GITHUB_TOKEN`。脚本核对正式版、标签指向和提交，拒绝切换有未提交修改或偏离锁定提交的子模块。切换版本时同步更新 [.kettu-release.json](../.kettu-release.json) 和两份 README 徽章。随后安装上游冻结依赖，运行类型检查、ESLint、单元测试和构建。构建会核对 [补丁清单](../scripts/patch-audit.mjs) 中每个锚点的命中次数。
