@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.3.5
+
+### Patch Changes
+
+- 5a37017: Upgrade bundled Kettu Web to v0.1.110 (99d56daa) for faster session switching, more responsive long conversations, and quicker access to Settings.
+
 ## 0.3.4
 
 ### Patch Changes
