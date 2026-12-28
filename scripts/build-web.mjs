@@ -46,7 +46,7 @@ await build({
 
       if (file.startsWith('features/session/composer/'))
         return patchComposer(path, code, patch)
-      if (file.startsWith('web/'))
+      if (file.startsWith('web/') || file === 'features/session/open-link.ts')
         return patchWeb(path, code, patch)
       return patchFiles(path, code, patch)
     },

@@ -2,6 +2,7 @@ import type { WorkspaceSnapshot } from '../shared/protocol'
 import type { createEditor } from './editor'
 import type { createPairings } from './pairing'
 import type { ManagedView } from './view'
+import { env, Uri } from 'vscode'
 import { parseViewMessage } from '../shared/protocol'
 
 export interface ViewHandlers {
@@ -81,6 +82,14 @@ export async function routeMessage(view: ManagedView, data: unknown, device: Dev
       view.workspaceReady = true
       handlers.changed()
       return handlers.workspaceSnapshot(view, message.snapshot)
+    case 'host.openExternal':
+      return rpc.respond(message, async () => {
+        // Never let a Webview invoke arbitrary application URI handlers.
+        const url = new URL(message.payload.url)
+        if (url.protocol !== 'https:' && url.protocol !== 'http:')
+          return false
+        return env.openExternal(Uri.parse(url.href, true))
+      })
     case 'host.openFile':
       return rpc.respond(message, async () => ({ handled: await handlers.editor.handleOpenFile(message.payload) }))
     case 'host.openDiff':

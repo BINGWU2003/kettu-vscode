@@ -110,6 +110,8 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
   await writeFile(join(dir, 'profile/User/settings.json'), JSON.stringify({
     'kettu.port': port,
     'workbench.startupEditor': 'none',
+    // Use a stand-in executable so link tests never launch the user's browser.
+    'workbench.externalBrowser': env.KETTU_SMOKE_BROWSER || process.execPath,
     'update.mode': 'none',
   }))
   await writeFile(join(dir, 'pair'), link, { mode: 0o600 })

@@ -7,7 +7,7 @@
 ## 构建与注入流水线
 
 1. **基线核对与配置复用**（[scripts/build-web.mjs](../scripts/build-web.mjs)）— 校验 `upstream/kettu` 的 `HEAD` 与 `.kettu-release.json` 中的 `commit` 一致；直接加载上游 `vite.web.config.mts`，注入 `__KETTU_VERSION__` 和 `@vscode-bridge`（指向 [web/bridge.ts](../web/bridge.ts)）别名，输出静态产物到 `dist/web/` 并生成 `dist/web/upstream.json`。
-2. **构建期补丁与 Worker 内联**（[scripts/build-web.mjs](../scripts/build-web.mjs)）— 使用 `enforce: 'pre'` 的 Vite `transform` 插件，根据 [补丁清单](../scripts/patch-audit.mjs) 对 15 个模块中的 34 项补丁逐一核对路径和锚点次数。缺失、重复或未登记的补丁会让构建失败。同时将 `renderer/src/` 中的 `?worker'` 重写为 `?worker&inline'`，以同源 Blob 绕过 VS Code Webview 的跨源 Worker 限制。
+2. **构建期补丁与 Worker 内联**（[scripts/build-web.mjs](../scripts/build-web.mjs)）— 使用 `enforce: 'pre'` 的 Vite `transform` 插件，根据 [补丁清单](../scripts/patch-audit.mjs) 对 16 个模块中的 35 项补丁逐一核对路径和锚点次数。缺失、重复或未登记的补丁会让构建失败。同时将 `renderer/src/` 中的 `?worker'` 重写为 `?worker&inline'`，以同源 Blob 绕过 VS Code Webview 的跨源 Worker 限制。
 3. **Webview CSP 与资源重写**（[src/view.ts](../src/view.ts)）— 扩展宿主读取 `dist/web/index.html`，向 `<html>` 写入 `data-channel`、`data-port`、`data-file-open-mode`，注入严格 CSP，移除 `manifest`/`icon`/`apple-touch-icon` 标签，并将 `./` 静态资源路径转换为 `webview.asWebviewUri(...)`。
 4. **VSIX 产物校验**（[scripts/check-vsix.mjs](../scripts/check-vsix.mjs)）— 核对清单字段、`dist/web/upstream.json`、`dist/web/third-party-notices.txt`、HTML 引用的全部资源及许可证文件，并断言 `src/`、`test/`、`upstream/`、`scripts/`、`.github/` 等目录未被打包进 VSIX。
 
@@ -17,6 +17,7 @@
 
 | 功能分组 | 上游目标文件 | 适配要点 |
 | --- | --- | --- |
+| 网页链接 | `renderer/src/features/session/open-link.ts` | `external` 替换两处浏览器跳转，保留 Kettu 的确认、站点偏好和右键菜单。宿主只接收 HTTP(S)，通过 `vscode.env.openExternal` 调用外部浏览器。调用失败或超时后提供复制链接操作，不自动重试。 |
 | Worker 与媒体回退 | `renderer/src/**/*.{ts,tsx,js,jsx}`、`renderer/src/web/launch.ts` | 将 `?worker'` 替换为 `?worker&inline'`；移除 `startMediaWorker(mediaWorker)`，由于 VS Code 接管 Webview Service Worker，媒体加载走上游内置 Blob 回退 |
 | 传输、设备存储与生命周期 | `renderer/src/web/main.tsx`、`renderer/src/web/lock-screen.tsx` | 将 WebSocket 拨号与 IndexedDB 设备存储替换为 `dialVSCode` / `loadDevice` / `saveDevice` / `localAddress`；设备名加 `VS Code · ` 前缀；禁用 `pluginShell`、`history.replaceState` 与 `installStaleChunkReload`；将 `location.reload`/`location.replace` 改为 `reloadView`/`resetDevice`；上报 `pairing` / `locked` 视图状态 |
 | 运行时注册与连接诊断 | `renderer/src/web/launch.ts` | 订阅 `link.onState` 上报连接状态至扩展宿主；在 `markWebAppMounted()` 后动态导入事件、Host RPC 与 `projects`/`sessions`/`view`/`worktree-choice` Store，通过 `registerAppRuntime` 暴露工作区查询、会话跳转与项目添加能力 |
@@ -34,6 +35,7 @@
 
 ### Web 适配层
 
+- [web/links.ts](../web/links.ts) 在文档冒泡阶段拦截网页链接，防止 VS Code 再次处理 Kettu 已接管的点击。普通锚点交给上游 `openSessionLink`，确认后通过 `host.openExternal` 交给宿主。升级时需核对 Kettu 的打开入口和 VS Code 的点击监听顺序。
 - [web/bridge.ts](../web/bridge.ts)：导出设备身份请求、活跃输入框与视图状态上报、工作区快照与动作执行、文件/目录/Diff 宿主拦截，以及 Webview 重复 `Ctrl+Z`/`Ctrl+Y` 拦截等适配接口。
 - [web/transport.ts](../web/transport.ts)：通过 `dialVSCode` 传输二进制帧。收到宿主确认后，待确认字节数降至各自阈值的 `drained(lowWater)` 请求恢复执行。默认阈值为 0，连接关闭时结束全部等待。
 

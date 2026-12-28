@@ -92,6 +92,25 @@ const LAUNCH_RUNTIME_HOOK = `  markWebAppMounted()
   })`
 
 export function patchWeb(path, code, patch) {
+  if (path.endsWith('/renderer/src/features/session/open-link.ts')) {
+    // Keep Kettu's site preferences and confirmation. Only replace the browser handoff.
+    code = patch('external', code, `window.open(url, '_blank', 'noreferrer')`, 'openInExternalBrowser(url)')
+    return `import { installWebLinks, openExternal } from '@vscode-bridge'
+import { copyOrTell } from '@renderer/lib/clipboard'
+${code}
+installWebLinks((url) => openSessionLink(url, null))
+
+function openInExternalBrowser(url: string) {
+  void openExternal(url).then((opened) => {
+    if (opened) return
+    toast(i18n.t('session:link.openFailed', { error: new URL(url).hostname }), {
+      label: i18n.t('session:link.copy'),
+      onClick: () => void copyOrTell(url),
+    }, { tone: 'warning' })
+  })
+}
+`
+  }
   if (path.endsWith('/renderer/src/web/launch.ts')) {
     // VS Code owns the Webview service worker. Use Kettu's built-in Blob fallback.
     code = patch('media', code, 'startMediaWorker(mediaWorker)', '')

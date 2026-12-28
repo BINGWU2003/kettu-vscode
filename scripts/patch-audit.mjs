@@ -2,6 +2,7 @@
 export const requiredPatches = {
   'web/launch.ts': { media: 1, link: 1, runtime: 1 },
   'web/lock-screen.tsx': { reset: 1 },
+  'features/session/open-link.ts': { external: 2 },
   'features/session/composer/editor.tsx': { insert: 1, nativeUndo: 1, keyUndo: 1 },
   'features/session/composer/use-prompt-box.ts': { composer: 1 },
   'features/session/composer/prompt-chips.tsx': { draft: 1 },

@@ -10,6 +10,7 @@ const host = vi.hoisted(() => {
     buffer: 'foo',
     metadata: JSON.stringify({ tag: 'v1.2.3', commit: 'abcdef01'.repeat(5) }),
     writeText: vi.fn(async (_text: string) => {}),
+    openExternal: vi.fn(async (_uri: URL) => true),
     showQuickPick: vi.fn(async (_items: { label: string, detail?: string }[]) => undefined),
     showInformationMessage: vi.fn(),
     sidebar: undefined as undefined | { resolveWebviewView: (view: unknown) => void },
@@ -48,12 +49,12 @@ vi.mock('node:fs/promises', async importOriginal => ({
   }),
 }))
 vi.mock('vscode', () => ({
-  Uri: { joinPath: () => ({ fsPath: '/dist/web' }) },
+  Uri: { joinPath: () => ({ fsPath: '/dist/web' }), parse: (url: string) => new URL(url) },
   StatusBarAlignment: { Right: 1 },
   ThemeColor: class {},
   EventEmitter: class {},
   version: '1.100.0',
-  env: { language: 'en', clipboard: { writeText: host.ui.writeText } },
+  env: { language: 'en', clipboard: { writeText: host.ui.writeText }, openExternal: host.ui.openExternal },
   window: host.ui,
   commands: {
     registerCommand: (id: string, handler: (...args: unknown[]) => Promise<void>) => host.registered.set(id, handler),
@@ -107,6 +108,27 @@ function mountSidebar() {
     send: (message: object) => receive({ channel, ...message }),
   }
 }
+
+it('opens only current-page HTTP(S) requests externally and reports failures without retrying', async () => {
+  const sidebar = mountSidebar()
+  await sidebar.loaded()
+  const type = 'host.openExternal'
+  const url = 'https://example.org/docs?x=1#section'
+  sidebar.send({ type, request: 'old', payload: { url }, channel: 'stale' })
+  for (const invalid of ['file:///tmp/test', 'command:example', 'javascript:void(0)', 'vscode://test', 'https://'])
+    sidebar.send({ type, request: invalid, payload: { url: invalid } })
+  expect(host.ui.openExternal).not.toHaveBeenCalled()
+  host.ui.openExternal.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('failed'))
+  for (const request of ['success', 'declined', 'error'])
+    sidebar.send({ type, request, payload: { url } })
+  await vi.waitFor(() => expect(sidebar.sent).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'host.openExternal.reply', request: 'success', result: true }),
+    expect.objectContaining({ request: 'declined', result: false }),
+    expect.objectContaining({ request: 'error', failed: true }),
+  ])))
+  expect(host.ui.openExternal).toHaveBeenCalledTimes(3)
+  expect(host.ui.openExternal).toHaveBeenCalledWith(new URL(url))
+})
 
 it('shows connecting without an offline warning while opening a healthy desktop', async () => {
   const sidebar = mountSidebar()
