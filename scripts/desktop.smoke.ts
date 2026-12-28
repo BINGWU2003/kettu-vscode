@@ -57,8 +57,11 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
       if (state.state === 'waiting')
         link = state.link
       if (state.state === 'confirm') {
+        const { attempt } = state
+        if (!attempt)
+          throw new Error('Missing pairing attempt ID')
         approvals++
-        queueMicrotask(() => pairing.answer(id, { add: true, name: 'VS Code test' }))
+        queueMicrotask(() => pairing.answer(id, { add: true, name: 'VS Code test', attempt }))
       }
     },
   })
