@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.4.2
+
+### Patch Changes
+
+- e930fe2: Respect Kettu's link confirmation and site preferences, open web links once in an external browser, and offer to copy the link if opening fails.
+
 ## 0.4.1
 
 ### Patch Changes
