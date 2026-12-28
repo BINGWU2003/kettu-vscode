@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.4.1
+
+### Patch Changes
+
+- 9c99033: Upgrade bundled Kettu Web to v0.1.112 (b72a0ba6) for faster session switching and lower memory usage.
+
 ## 0.4.0
 
 ### Minor Changes
