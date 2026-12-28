@@ -109,6 +109,7 @@ const fromView = v.variant('type', [
   v.object({ type: v.literal('workspace.snapshot'), snapshot: workspace }),
   request('device.load', v.null()),
   request('device.save', device),
+  request('host.openExternal', v.object({ url: nonempty })),
   request('host.openFile', openFile),
   request('host.openDiff', openDiff),
   request('host.revealFolder', folder),
@@ -132,6 +133,7 @@ const handled = v.object({ handled: flag })
 export const replies = {
   'device.load': v.object({ key: v.instance(ArrayBuffer), host: device }),
   'device.save': v.null(),
+  'host.openExternal': flag,
   'host.openFile': handled,
   'host.openDiff': handled,
   'host.revealFolder': handled,

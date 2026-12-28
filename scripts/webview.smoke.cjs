@@ -194,6 +194,56 @@ exports.run = async function () {
     await sidebarFrame.getByText('the flake is gone', { exact: false }).first().waitFor({ timeout: 20000 })
     console.log('Streamed fake-agent reply rendered')
 
+    // Click a real Markdown anchor. Catch a leaked click before VS Code can follow it.
+    const guide = sidebarFrame.locator('a[href^="https://nodejs.org/en/learn/"]').first()
+    const dialog = sidebarFrame.locator('[data-slot="alert-dialog-content"]')
+    await sidebarFrame.evaluate(() => {
+      window.linkSmoke = { leaked: false, replies: [] }
+      document.addEventListener('click', (event) => {
+        if (!event.target.closest('a[href^="https://"]'))
+          return
+        if (!event.cancelBubble)
+          window.linkSmoke.leaked = true
+        event.stopPropagation()
+      })
+      window.addEventListener('message', ({ data }) => {
+        if (data?.type === 'host.openExternal.reply')
+          window.linkSmoke.replies.push(data.failed ? 'failed' : data.result)
+      })
+    })
+    await guide.click({ timeout: 5000 })
+    await dialog.locator('[data-slot="alert-dialog-cancel"]').click({ timeout: 5000 })
+    await dialog.waitFor({ state: 'hidden', timeout: 5000 })
+    await guide.click({ timeout: 5000 })
+    const confirm = dialog.locator('[data-slot="alert-dialog-action"]')
+    await confirm.waitFor({ timeout: 5000 })
+    if (await sidebarFrame.evaluate(() => window.linkSmoke.leaked || window.linkSmoke.replies.length))
+      throw new Error('Link escaped Kettu confirmation')
+    await confirm.click({ timeout: 5000 })
+    await dialog.waitFor({ state: 'hidden', timeout: 5000 })
+    await sidebarFrame.waitForFunction(() => window.linkSmoke.replies.length, undefined, { timeout: 5000 })
+    const replies = await sidebarFrame.evaluate(() => window.linkSmoke.replies)
+    if (replies.length !== 1)
+      throw new Error('Expected one external request after Markdown confirmation')
+    // VS Code test mode refuses its own trust prompt for nodejs.org. Check the
+    // fallback in that case, then use a trusted domain to verify a successful handoff.
+    if (replies[0] !== true)
+      await sidebarFrame.getByText(/Copy link|复制链接/i).first().waitFor({ timeout: 5000 })
+    await sidebarFrame.evaluate(() => {
+      const link = document.createElement('a')
+      link.href = 'https://code.visualstudio.com/docs'
+      document.body.append(link)
+      link.click()
+      link.remove()
+    })
+    await confirm.click({ timeout: 5000 })
+    await dialog.waitFor({ state: 'hidden', timeout: 5000 })
+    await sidebarFrame.waitForFunction(() => window.linkSmoke.replies.length > 1, undefined, { timeout: 5000 })
+    const result = await sidebarFrame.evaluate(() => window.linkSmoke)
+    if (result.leaked || result.replies.length !== 2 || result.replies[1] !== true)
+      throw new Error(`Unexpected external link handling: ${JSON.stringify(result)}`)
+    console.log('Verified Markdown cancellation, confirmation, dialog close and external handoff')
+
     // Reload recovery + dual-view host verification
     const tokens = await Promise.all([channel(sidebarFrame), channel(editorFrame)])
     await vscode.commands.executeCommand('kettu.reload')

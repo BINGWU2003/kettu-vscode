@@ -2,8 +2,75 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createRpc } from '../shared/rpc'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetModules()
+})
+
+it('stops HTTP links after Kettu and sends only unhandled anchors to its link planner', async () => {
+  const page = new EventTarget()
+  const doc = Object.assign(new EventTarget(), { documentElement: { dataset: { channel: 'test' } } })
+  vi.stubGlobal('document', doc)
+  vi.stubGlobal('window', page)
+  vi.stubGlobal('HTMLAnchorElement', URL)
+  vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: vi.fn() }))
+  const { installWebLinks } = await import('../web/links')
+  const plan = vi.fn()
+  installWebLinks(plan)
+  function click(url: string, button = 0, handled = false) {
+    const event = new Event(button ? 'auxclick' : 'click', { cancelable: true })
+    Object.assign(event, { button, composedPath: () => [{}, new URL(url)] })
+    const stop = vi.spyOn(event, 'stopPropagation')
+    if (handled)
+      event.preventDefault()
+    doc.dispatchEvent(event)
+    return { stopped: stop.mock.calls.length, prevented: event.defaultPrevented }
+  }
+  const url = 'https://example.org/docs'
+  expect(click(url, 0, true)).toEqual({ stopped: 1, prevented: true })
+  for (const other of ['file:///a', 'kettu://session/1', 'mailto:a@example.org'])
+    expect(click(other)).toEqual({ stopped: 0, prevented: false })
+  expect(click(url, 2)).toEqual({ stopped: 0, prevented: false })
+  expect(plan).not.toHaveBeenCalled()
+  expect(click(url)).toEqual({ stopped: 1, prevented: true })
+  expect(click('http://localhost:5173/', 1)).toEqual({ stopped: 1, prevented: true })
+  expect(plan.mock.calls).toEqual([[url], ['http://localhost:5173/']])
+})
+
+it('defers the handoff until after confirmation and never retries a failed or stale external open', async () => {
+  vi.useFakeTimers()
+  const page = new EventTarget()
+  const postMessage = vi.fn()
+  vi.stubGlobal('window', page)
+  vi.stubGlobal('document', { documentElement: { dataset: { channel: 'test' } } })
+  vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage }))
+  const { openExternal } = await import('../web/links')
+  const { rpc } = await import('../web/channel')
+  const url = 'https://example.org/'
+  const first = openExternal(url)
+  expect(postMessage).not.toHaveBeenCalled()
+  await Promise.resolve()
+  const request = postMessage.mock.calls[0][0]
+  expect(request).toMatchObject({ type: 'host.openExternal', payload: { url } })
+  const reply = { ...request, type: 'host.openExternal.reply', result: true }
+  expect(rpc.receive({ ...reply, channel: 'old' })).toBe(false)
+  rpc.receive(reply)
+  await expect(first).resolves.toBe(true)
+  for (const result of [false, 'invalid']) {
+    const pending = openExternal(url)
+    await Promise.resolve()
+    rpc.receive({ ...reply, request: postMessage.mock.calls.at(-1)![0].request, result })
+    await expect(pending).resolves.toBe(false)
+  }
+  const timeout = openExternal(url)
+  await vi.advanceTimersByTimeAsync(30001)
+  await expect(timeout).resolves.toBe(false)
+  const pending = openExternal(url)
+  await Promise.resolve()
+  page.dispatchEvent(new Event('pagehide'))
+  await expect(pending).resolves.toBe(false)
+  expect(postMessage).toHaveBeenCalledTimes(5)
+  expect(vi.getTimerCount()).toBe(0)
 })
 
 it('resumes each Webview sender at its own buffer threshold and releases waiters on close', async () => {

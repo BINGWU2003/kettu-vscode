@@ -65,6 +65,7 @@ pnpm test:desktop
 - `VSCODE_EXE`：无法从 `PATH` 自动找到 VS Code 时，指定本机 `Code.exe` 绝对路径。
 - `KETTU_SMOKE_EDITOR_FIRST=1`：切换为“先从编辑器配对、再打开侧边栏”的顺序（未设置时默认侧边栏优先）。发布或大改动前建议两种配对顺序各跑一遍。
 - `KETTU_SMOKE_EXTENSION_PATH`：指向从 VSIX 解压出的 `extension` 目录，用于验证成品包不依赖源码目录；未设置时加载当前工作区构建结果。
+- `KETTU_SMOKE_BROWSER`：外链烟测使用的替代程序路径，默认使用当前 Node 可执行文件。可指定测试程序记录收到的地址，核对系统实际交付次数。
 
 ### README 演示
 
