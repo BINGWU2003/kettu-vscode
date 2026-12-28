@@ -30,6 +30,7 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 - **Code & file references** — Select code in an editor and press `Alt+J` (`Option+J` on macOS) or right-click **Reference in Kettu** to insert a compact file and line reference (`@path:line`) without pasting a code block into the most recently focused Kettu draft, with single-step undo and no auto-send. Without a selection, the shortcut and Command Palette reference the active file. The editor context menu references the current nonblank line or the file on a blank line. Click a draft chip to select the original code, even after a move if the text still has a unique match.
 - **Explorer references** — Select one or more files or folders in the Explorer, right-click, and choose **Reference in Kettu** to add them to the draft. Binary files and files larger than 1 MB are skipped with a notice.
 - **File links & native diffs** — The default `auto` mode opens workspace files, references, folders and diffs in VS Code. Other paths stay in Kettu. Explicit preferences are preserved.
+- **Web links** — Clicking HTTP(S) links respects Kettu's confirmation prompt and site preferences, opens once in your external browser, and offers to copy the link if opening fails.
 - **Connection diagnostics** — Check the status bar indicator or run `Kettu: Connection Status` to inspect local issues (desktop offline, direct disabled, port unreachable, revoked pairing, credentials error, or version mismatch) and run quick recovery actions.
 
 ## Commands and shortcuts
@@ -52,9 +53,9 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 | --- | --- | --- | --- |
 | `kettu.port` | Machine | `0` | Local Kettu direct TCP port on `127.0.0.1`. Use `0` to read the port from local Kettu Desktop settings, or set an explicit port for custom data directories or a local daemon. |
 | `kettu.fileOpenMode` | User / Workspace | `auto` | Controls where clicked file links, draft code references, folders, and diffs open: `vscode` opens natively in VS Code (with outside-workspace confirmation and fallback), `auto` opens only workspace paths in VS Code and previews other paths in Kettu, and `kettu` keeps them inside Kettu. |
-| `kettu.enableReferenceShortcut` | Application | `true` | Disable the default shortcut to avoid conflicts with another extension. |
-| `kettu.addWorkspaceMode` | Machine | `prompt` | When matching is enabled but no project matches, `prompt` asks first, `always` adds the first local folder automatically, and `never` leaves it for manual addition. |
 | `kettu.autoOpenWorkspace` | User / Workspace | `true` | Automatically matches open VS Code workspaces and Git worktrees to Kettu projects and sessions without interrupting manual navigation or existing drafts. |
+| `kettu.addWorkspaceMode` | Machine | `prompt` | When matching is enabled but no project matches, `prompt` asks first, `always` adds the first local folder automatically, and `never` leaves it for manual addition. |
+| `kettu.enableReferenceShortcut` | Application | `true` | Disable the default shortcut to avoid conflicts with another extension. |
 
 ## Connection, security, and notes
 
@@ -75,10 +76,10 @@ pnpm setup:upstream
 pnpm ext:package
 ```
 
-See the [maintenance guide](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/maintenance.md) for local debugging, desktop smoke tests, upstream upgrades, and release workflows.
+See the [maintenance guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/maintenance.md) for local debugging, desktop smoke tests, architecture and adaptation docs, upstream upgrades, and release workflows.
 
 ## More information
 
 This extension uses [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu), retains the template [MIT notice](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md), and bundles upstream `affectUI` components under separate terms ([LICENSE-EXCEPTION](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION)). The bundled Kettu Web version is pinned in [`.kettu-release.json`](https://github.com/BINGWU2003/kettu-vscode/blob/master/.kettu-release.json).
 
-[Changelog](https://github.com/BINGWU2003/kettu-vscode/blob/master/CHANGELOG.md) · [Maintenance guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/maintenance.md) · [Web adaptations (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/web-diff-summary.md) · [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu) · [License exception](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION) · [Template MIT](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md)
+[Changelog](https://github.com/BINGWU2003/kettu-vscode/blob/master/CHANGELOG.md) · [Maintenance guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/maintenance.md) · [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu) · [License exception](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION) · [Template MIT](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md)

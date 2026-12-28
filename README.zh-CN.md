@@ -30,6 +30,7 @@
 - **代码与文件引用** — 在编辑器中选中代码后按 `Alt+J`（macOS 为 `Option+J`）或右键选择 **Reference in Kettu**，即可在最近聚焦的 Kettu 会话草稿中插入精简的文件行号引用（`@路径:行号`，不展开代码块），支持单步撤销且不自动发送。无选区时，快捷键和命令面板引用当前文件，编辑器右键引用光标所在的非空行，空行则引用文件。点击草稿中的引用可跳回原选区，若代码移动则尝试唯一匹配。
 - **文件树引用** — 在资源管理器中选中一个或多个文件或目录，右键选择 **Reference in Kettu** 加入草稿。二进制文件和超过 1 MB 的文件会被跳过并提示原因。
 - **文件链接与原生 Diff** — 默认使用 `auto`，工作区内的文件链接、代码引用、目录和 Diff 在 VS Code 中打开，其他路径保留在 Kettu。已显式设置的打开方式不变。
+- **网页链接** — 点击对话中的 HTTP(S) 链接时遵循 Kettu 的确认弹窗与站点偏好，通过系统外部浏览器打开，失败时提供复制链接操作。
 - **连接诊断** — 通过底部状态栏或 `Kettu: Connection Status` 查看本机连接状态（桌面端未启动、直连未开启、端口不可达、配对失效、凭据不可用、版本不兼容）并执行快捷恢复操作。
 
 ## 命令与快捷键
@@ -52,9 +53,9 @@
 | --- | --- | --- | --- |
 | `kettu.port` | 机器 | `0` | 本机 `127.0.0.1` 直连 TCP 端口。`0` 表示自动读取本机 Kettu Desktop 设置；自定义数据目录或本机 Daemon 可手动指定端口。 |
 | `kettu.fileOpenMode` | 用户 / 工作区 | `auto` | 控制点击文件链接、草稿代码引用、目录和 Diff 的打开方式：`vscode` 优先原生打开（工作区外路径弹确认，失败回退），`auto` 只在 VS Code 中打开工作区内路径，其他路径回退到 Kettu 预览，`kettu` 保持在 Kettu 内打开。 |
-| `kettu.enableReferenceShortcut` | 应用 | `true` | 关闭可释放默认快捷键，避免与其他扩展冲突。 |
-| `kettu.addWorkspaceMode` | 机器 | `prompt` | 自动匹配已开启且没有匹配项目时，`prompt` 先询问，`always` 自动添加第一个本机工作区目录，`never` 仅手动添加。 |
 | `kettu.autoOpenWorkspace` | 用户 / 工作区 | `true` | 自动将打开的 VS Code 工作区和 Git Worktree 匹配到 Kettu 项目与会话，不打断手动切换或已有草稿。 |
+| `kettu.addWorkspaceMode` | 机器 | `prompt` | 自动匹配已开启且没有匹配项目时，`prompt` 先询问，`always` 自动添加第一个本机工作区目录，`never` 仅手动添加。 |
+| `kettu.enableReferenceShortcut` | 应用 | `true` | 关闭可释放默认快捷键，避免与其他扩展冲突。 |
 
 ## 连接、权限与注意事项
 
@@ -75,10 +76,10 @@ pnpm setup:upstream
 pnpm ext:package
 ```
 
-本地调试、桌面端烟测、上游升级与自动发布说明见 [开发与发布指南](docs/maintenance.md)。
+本地调试、桌面端烟测、架构与适配文档、上游升级与自动发布入口见 [开发与发布指南](docs/maintenance.md)。
 
 ## 更多信息
 
 本扩展采用 [AGPL-3.0-only](LICENSE.kettu)，保留模板 [MIT 声明](LICENSE.md)，并包含适用独立条款的上游 `affectUI` 组件（[LICENSE-EXCEPTION](LICENSE-EXCEPTION)）。内置 Kettu Web 版本锁定在 [`.kettu-release.json`](.kettu-release.json)。
 
-[更新日志](CHANGELOG.md) · [开发与发布指南](docs/maintenance.md) · [Web 差异说明](docs/web-diff-summary.md) · [AGPL-3.0-only](LICENSE.kettu) · [附加条款](LICENSE-EXCEPTION) · [模板 MIT](LICENSE.md)
+[更新日志](CHANGELOG.md) · [开发与发布指南](docs/maintenance.md) · [AGPL-3.0-only](LICENSE.kettu) · [附加条款](LICENSE-EXCEPTION) · [模板 MIT](LICENSE.md)
