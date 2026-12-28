@@ -34,7 +34,8 @@
 
 ### Web 适配层
 
-- [web/bridge.ts](../web/bridge.ts)：实现 `dialVSCode` 二进制帧传输、设备身份请求、活跃输入框与视图状态上报、工作区快照与动作执行、文件/目录/Diff 宿主拦截，以及 Webview 重复 `Ctrl+Z`/`Ctrl+Y` 拦截。
+- [web/bridge.ts](../web/bridge.ts)：导出设备身份请求、活跃输入框与视图状态上报、工作区快照与动作执行、文件/目录/Diff 宿主拦截，以及 Webview 重复 `Ctrl+Z`/`Ctrl+Y` 拦截等适配接口。
+- [web/transport.ts](../web/transport.ts)：通过 `dialVSCode` 传输二进制帧。收到宿主确认后，待确认字节数降至各自阈值的 `drained(lowWater)` 请求恢复执行。默认阈值为 0，连接关闭时结束全部等待。
 
 ### 扩展宿主（`src/`）
 

@@ -14,7 +14,7 @@ export function dialVSCode(signal?: AbortSignal) {
     let pending = 0
     let listener: ((message: Uint8Array) => void) | undefined
     const queue: Uint8Array[] = []
-    const drains = new Set<() => void>()
+    const drains = new Map<() => void, number>()
     const closers = new Set<() => void>()
 
     function flush() {
@@ -26,9 +26,11 @@ export function dialVSCode(signal?: AbortSignal) {
     }
     function ack(bytes: number) {
       pending -= bytes
-      if (pending === 0) {
-        for (const done of drains) done()
-        drains.clear()
+      for (const [done, threshold] of drains) {
+        if (pending <= threshold) {
+          drains.delete(done)
+          done()
+        }
       }
     }
     function close() {
@@ -63,7 +65,10 @@ export function dialVSCode(signal?: AbortSignal) {
       },
       close,
       buffered: () => pending,
-      drained: () => pending ? new Promise<void>(done => drains.add(done)) : Promise.resolve(),
+      drained(lowWater = 0) {
+        const threshold = Math.max(0, lowWater)
+        return pending > threshold ? new Promise<void>(done => drains.set(done, threshold)) : Promise.resolve()
+      },
       pause() {
         paused = true
         post(id, 'pause')
