@@ -7,9 +7,8 @@ import { open, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { window } from 'vscode'
 import { isCurrentTarget } from './insertTarget'
-import { normalizePathKey, relativePosixIfInside, toPosixSlashes } from './paths'
-import { formatFileReferences, formatSelectionReference, isBinaryBuffer, isBinaryExtension, MAX_FILE_REFERENCE_BYTES, selectionLineRange } from './references'
-import { workspaceFolderPaths } from './settings'
+import { normalizePathKey } from './paths'
+import { formatFileReferences, formatPathForTarget, formatSelectionReference, isBinaryBuffer, isBinaryExtension, MAX_FILE_REFERENCE_BYTES, selectionLineRange } from './references'
 
 async function readHeadBytes(fsPath: string, maxBytes = 8192): Promise<Uint8Array> {
   const handle = await open(fsPath, 'r')
@@ -42,20 +41,6 @@ export function createReferenceCommand(
     else if (snapshot)
       storeSnapshot(snapshot)
     return reply.ok
-  }
-
-  function formatPathForTarget(fsPath: string, targetProjectPath: string | null): { pathLabel: string, inTargetProject: boolean } {
-    if (targetProjectPath) {
-      const rel = relativePosixIfInside(targetProjectPath, fsPath)
-      if (rel !== null)
-        return { pathLabel: rel || basename(fsPath), inTargetProject: true }
-    }
-    for (const folder of workspaceFolderPaths()) {
-      const rel = relativePosixIfInside(folder, fsPath)
-      if (rel !== null)
-        return { pathLabel: rel || basename(fsPath), inTargetProject: false }
-    }
-    return { pathLabel: toPosixSlashes(fsPath), inTargetProject: false }
   }
 
   async function referenceResources(uris: readonly Uri[]) {

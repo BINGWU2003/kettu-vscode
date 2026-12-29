@@ -185,8 +185,38 @@ exports.run = async function () {
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
     await delay(200)
 
-    // Send message in session A and verify streamed reply
+    // A file outside both projects must use its absolute path and the same file widget.
     frame = sidebarFrame
+    const externalUri = vscode.Uri.file(path.join(process.env.KETTU_SMOKE_DIR, 'external folder', 'nest-cli.json'))
+    fs.mkdirSync(path.dirname(externalUri.fsPath), { recursive: true })
+    fs.writeFileSync(externalUri.fsPath, '{\n  "value": true\n}\n')
+    const externalDoc = await vscode.workspace.openTextDocument(externalUri)
+    for (const selection of [new vscode.Selection(0, 0, 0, 0), new vscode.Selection(1, 3, 1, 8)]) {
+      const externalEditor = await vscode.window.showTextDocument(externalDoc, { viewColumn: textEditor.viewColumn, preview: false })
+      externalEditor.selection = selection
+      await vscode.commands.executeCommand('kettu.reference')
+      const externalChip = sidebarFrame.locator('.cm-chip', { hasText: 'nest-cli.json' }).first()
+      await externalChip.locator('img, svg').first().waitFor({ timeout: 10000 })
+      await vscode.window.showTextDocument(otherDoc, { viewColumn: textEditor.viewColumn })
+      await externalChip.click({ timeout: 5000 })
+      const restoredExternal = editor => editor?.document === externalDoc && (selection.isEmpty || editor.selection.isEqual(selection))
+      for (let i = 0; i < 30 && !restoredExternal(vscode.window.activeTextEditor); i++)
+        await delay(150)
+      const externalJump = vscode.window.activeTextEditor
+      if (externalJump?.document !== externalDoc) {
+        const kind = selection.isEmpty ? 'whole file' : 'selection'
+        const alias = fs.realpathSync.native(externalUri.fsPath) !== externalUri.fsPath
+        throw new Error(`External chip did not restore the original document (${kind}, path differs from real path: ${alias})`)
+      }
+      if (!restoredExternal(externalJump))
+        throw new Error(`External chip restored the wrong selection: ${JSON.stringify(externalJump.selection)}`)
+      await sidebarInput.focus()
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+      await externalChip.waitFor({ state: 'detached', timeout: 5000 })
+    }
+    console.log('Verified external file icons, whole file preview, exact range and undo')
+
+    // Send message in session A and verify streamed reply
     await sidebarInput.click({ timeout: 10000 })
     await sidebarInput.pressSequentially('hello')
     await sidebarInput.press('Enter')

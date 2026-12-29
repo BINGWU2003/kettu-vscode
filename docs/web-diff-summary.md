@@ -22,6 +22,7 @@
 | 传输、设备存储与生命周期 | [scripts/patches/patchWeb.mjs](../scripts/patches/patchWeb.mjs) | `web/main.tsx`、`web/lock-screen.tsx` | 用 `dialVSCode`、`loadDevice`、`saveDevice`、`localAddress` 替换 WebSocket 拨号与 IndexedDB 存储；设备名加 `VS Code · ` 前缀；禁用 `pluginShell`、`history.replaceState` 与 `installStaleChunkReload`；将 `location.reload`/`location.replace` 改为 `reloadView`/`resetDevice`；上报 `pairing`/`locked` 状态 |
 | 媒体回退、连接状态与运行时注册 | [scripts/patches/patchWeb.mjs](../scripts/patches/patchWeb.mjs) | `web/launch.ts` | 移除 `startMediaWorker(mediaWorker)`（改走上游内置 Blob 回退）；订阅 `link.onState` 上报连接诊断；在 `markWebAppMounted()` 后动态加载事件、Host RPC 与相关 Store，通过 `registerAppRuntime` 暴露工作区查询、会话跳转与项目添加能力 |
 | 编辑器引用与撤销兼容 | [scripts/patches/patchComposer.mjs](../scripts/patches/patchComposer.mjs) | `features/session/composer/editor.tsx`、`use-prompt-box.ts` | 引用插入附加 `isolateHistory.of('full')`；配合 `markKeyUndo`/`isDuplicateNativeUndo` 抑制 VS Code Webview 重复原生撤销；通过 `registerComposer` 跟踪各视图输入框焦点、就绪状态与草稿 |
+| 项目外文件引用 | [scripts/patches/patchComposer.mjs](../scripts/patches/patchComposer.mjs) | `features/session/composer/editor-chips.tsx`、`prompt-chips.tsx` | `externalFiles` 将带反引号的绝对路径引用显示为文件芯片，保留草稿原文。`externalHover` 使用上游外部文件提示，避免悬停时请求读取 Agent 会话文件。 |
 | 文件链接、目录与原生 Diff | [scripts/patches/patchComposer.mjs](../scripts/patches/patchComposer.mjs)、[scripts/patches/patchFiles.mjs](../scripts/patches/patchFiles.mjs)、[scripts/patches/patchWeb.mjs](../scripts/patches/patchWeb.mjs) | `features/session/composer/prompt-chips.tsx`、`features/files/file-link.tsx`、`stores/files.ts`、`web/main.tsx` | 为草稿芯片和文件链接补传 `fromDraft`、`endLine` 及芯片后紧随代码块；在 `openFile`/`revealFolder`/`openDiff` 与 `overrides.shell`（`locateItem`/`showItem`/`openFile`）前置宿主拦截，未处理时以 `__kettuInternal: true` 回退上游 |
 
 ## 上游内部模块直接依赖
@@ -29,6 +30,7 @@
 除构建期补丁外，以下主仓模块直接导入 `upstream/kettu` 内部代码（升级时须重点核对路径与签名）：
 
 - [web/device.ts](../web/device.ts) → `upstream/kettu/src/shared/remote/noise`（`importKeyPair`）
+- [web/referenceChips.ts](../web/referenceChips.ts) → `upstream/kettu/src/shared/composer-mentions`（`mentionBasename`、`disambiguateMentionChipLabels`）
 - [web/transport.ts](../web/transport.ts) → `upstream/kettu/src/shared/remote/transport`（`Transport` 类型）
 - [src/transport.ts](../src/transport.ts) → `upstream/kettu/src/remote-host/stream-transport`（`streamTransport`）
 

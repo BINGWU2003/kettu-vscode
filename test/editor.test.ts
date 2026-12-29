@@ -1,7 +1,8 @@
 import type { Memento } from 'vscode'
 import type { KettuDiffProvider } from '../src/diff'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { createEditor } from '../src/editor'
@@ -12,6 +13,7 @@ const ui = vi.hoisted(() => ({
   mode: 'auto',
   docText: '',
   workspaceFolders: [] as { uri: { scheme: string, fsPath: string } }[],
+  textDocuments: [] as { uri: { scheme: string, fsPath: string } }[],
   showWarningMessage: vi.fn(async () => 'Open in Kettu'),
   showTextDocument: vi.fn(async (_doc: unknown, _options?: { selection?: unknown }) => ({ revealRange: vi.fn() })),
   executeCommand: vi.fn(),
@@ -67,6 +69,7 @@ vi.mock('vscode', () => {
       showTextDocument: ui.showTextDocument,
     },
     workspace: {
+      get textDocuments() { return ui.textDocuments },
       get workspaceFolders() { return ui.workspaceFolders },
       getConfiguration: () => ({ get: () => ui.mode }),
       openTextDocument: vi.fn(async () => makeMockDocument(ui.docText)),
@@ -134,6 +137,58 @@ it('previews outside files, folders and diffs without prompting in auto mode', a
   ui.mode = 'vscode'
   await editor.handleOpenFile(file)
   expect(ui.showWarningMessage).toHaveBeenCalledOnce()
+})
+
+it('reuses an open external draft document in auto and prompts before opening another one', async () => {
+  const editor = createEditor(messages('en'), {} as KettuDiffProvider, () => false, storage())
+  const path = await realpath(fileURLToPath(import.meta.url))
+  const payload = { path, projectPath: tmpdir(), line: null, fromDraft: true }
+  const doc = { uri: { scheme: 'file', fsPath: path } }
+  ui.mode = 'auto'
+  ui.workspaceFolders = []
+  ui.textDocuments = [doc]
+  ui.showWarningMessage.mockClear()
+  ui.showTextDocument.mockClear()
+  expect(await editor.handleOpenFile(payload)).toBe(true)
+  expect(ui.showTextDocument).toHaveBeenCalledWith(doc, expect.objectContaining({ preview: true }))
+  expect(ui.showWarningMessage).not.toHaveBeenCalled()
+  ui.textDocuments = []
+  ui.showWarningMessage.mockResolvedValueOnce('Cancel')
+  expect(await editor.handleOpenFile(payload)).toBe(true)
+  expect(ui.showWarningMessage).toHaveBeenCalledOnce()
+  expect(ui.showTextDocument).toHaveBeenCalledOnce()
+  ui.showWarningMessage.mockResolvedValueOnce('Open in VS Code')
+  expect(await editor.handleOpenFile(payload)).toBe(true)
+  expect(ui.showTextDocument).toHaveBeenCalledTimes(2)
+  ui.mode = 'kettu'
+  expect(await editor.handleOpenFile(payload)).toBe(false)
+  expect(ui.showTextDocument).toHaveBeenCalledTimes(2)
+})
+
+it('reuses the exact external document opened through a directory alias before its real path', async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), 'kettu-ref-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const dir = join(root, 'real')
+  const alias = join(root, 'alias')
+  await mkdir(dir)
+  await writeFile(join(dir, 'nest-cli.json'), '{}')
+  await symlink(dir, alias, 'junction')
+  const path = join(alias, 'nest-cli.json')
+  const original = { uri: { scheme: 'file', fsPath: path } }
+  const canonical = { uri: { scheme: 'file', fsPath: await realpath(path) } }
+  const editor = createEditor(messages('en'), {} as KettuDiffProvider, () => false, storage())
+  ui.mode = 'auto'
+  ui.workspaceFolders = []
+  ui.showWarningMessage.mockClear()
+  ui.showTextDocument.mockClear()
+  const payload = { path, projectPath: tmpdir(), line: null, fromDraft: true }
+  for (const documents of [[original], [canonical, original], [canonical]]) {
+    ui.textDocuments = documents
+    expect(await editor.handleOpenFile(payload)).toBe(true)
+    expect(ui.showWarningMessage).not.toHaveBeenCalled()
+    expect(ui.showTextDocument.mock.calls.at(-1)?.[0]).toBe(documents.includes(original) ? original : canonical)
+  }
+  ui.textDocuments = []
 })
 
 it('restores exact partial-line selections from compact draft chips before and after reload', async () => {
