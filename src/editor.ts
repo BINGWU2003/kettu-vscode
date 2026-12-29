@@ -2,7 +2,7 @@ import type { Memento, TextDocument } from 'vscode'
 import type { OpenDiffPayload, OpenFilePayload, RevealFolderPayload } from '../shared/protocol'
 import type { KettuDiffProvider } from './diff'
 import type { Messages } from './i18n'
-import { basename } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import { commands, Position, Range, Selection, Uri, ViewColumn, window, workspace } from 'vscode'
 import { resolveVerifiedLocalPath } from './paths'
 import { locateSnippetInDocument } from './references'
@@ -30,12 +30,12 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
     return ViewColumn.Active
   }
 
-  async function confirmOutsideWorkspace(fsPath: string): Promise<'open' | 'kettu' | 'cancel'> {
+  async function confirmOutsideWorkspace(fsPath: string, offerKettu = true): Promise<'open' | 'kettu' | 'cancel'> {
     const choice = await window.showWarningMessage(
       t.outsideWorkspacePrompt(fsPath),
       { modal: true },
       t.openInVSCode,
-      t.previewInKettu,
+      ...offerKettu ? [t.previewInKettu] : [],
     )
     if (choice === t.openInVSCode)
       return 'open'
@@ -45,7 +45,8 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
   }
 
   async function handleOpenFile(payload: OpenFilePayload): Promise<boolean> {
-    if (configuredFileOpenMode() === 'preview')
+    const mode = configuredFileOpenMode()
+    if (mode === 'preview')
       return false
     const verified = await resolveVerifiedLocalPath({
       projectPath: payload.projectPath,
@@ -61,17 +62,26 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
       void window.setStatusBarMessage(t.fileMissingFallback, 4000)
       return false
     }
+    let openDocument: TextDocument | undefined
     if (verified.status === 'outside') {
-      if (configuredFileOpenMode() === 'workspace')
-        return false
-      const decision = await confirmOutsideWorkspace(verified.fsPath)
-      if (decision === 'kettu')
-        return false
-      if (decision === 'cancel')
-        return true
+      const absoluteDraft = payload.fromDraft && isAbsolute(payload.path)
+      if (mode === 'workspace') {
+        if (!absoluteDraft)
+          return false
+        // A draft is editable. Never grant disk access just because a chip names a file.
+        const uri = Uri.file(verified.realPath)
+        openDocument = workspace.textDocuments.find(doc => doc.uri.scheme === 'file' && doc.uri.fsPath === uri.fsPath)
+      }
+      if (!openDocument) {
+        const decision = await confirmOutsideWorkspace(verified.realPath, !absoluteDraft)
+        if (decision === 'kettu')
+          return false
+        if (decision === 'cancel')
+          return true
+      }
     }
 
-    const doc = await workspace.openTextDocument(Uri.file(verified.realPath))
+    const doc = openDocument ?? await workspace.openTextDocument(Uri.file(verified.realPath))
     let selection: Selection | undefined
 
     if (payload.fromDraft && payload.line) {

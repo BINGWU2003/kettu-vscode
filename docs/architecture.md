@@ -25,12 +25,12 @@
 ### 2. 编辑器与资源管理器引用
 
 1. **捕获与目标校验**：`kettu.reference`（`Alt+J` / `Option+J`）在命令触发瞬间由 [src/referenceCommand.ts](../src/referenceCommand.ts) 捕获活动编辑器选区（含行列与文本快照）或资源管理器多选。[src/insertTarget.ts](../src/insertTarget.ts) 选择最近活跃视图并最多等待 8 秒，等待期间视图关闭、重载或切换会话即取消插入；宿主发送前与 [web/runtime.ts](../web/runtime.ts) 插入前均核对目标 `projectPath` 与 `sessionId`。
-2. **格式化与过滤**：[src/references.ts](../src/references.ts) 将目标项目内不含空格与中文标点的路径格式化为精简的 `@relPath:start-end`（不展开代码块），其余路径使用反引号；自动跳过二进制文件与超过 1 MB 的文件并提示原因。
+2. **格式化与过滤**。[src/references.ts](../src/references.ts) 对目标项目内不含空格与中文标点的路径使用 `@relPath:start-end`，其余项目内路径使用反引号。其他根目录下的本机文件使用完整路径，如 ``@`D:/My Docs/example.ts`:3-5``。输入框复用文件图标，发送保留路径与行号，不展开代码块。资源管理器引用会跳过二进制文件和超过 1 MB 的文件并提示原因。
 3. **插入、单步撤销与选区索引**：上游经 `insert-at-caret` 写入草稿且永不自动发送；补丁与 [web/composer.ts](../web/composer.ts) 附加 `isolateHistory.of('full')` 独立撤销边界并抑制 VS Code Webview 重复原生撤销。收到成功回执后，[src/selectionHistory.ts](../src/selectionHistory.ts) 在 `workspaceState` 中分别保存最近 100 条哈希索引与范围摘要，不落盘源码正文或路径明文。
 
 ### 3. 文件链接、目录与原生 Diff 导航
 
-1. **打开模式映射**：[src/fileMode.ts](../src/fileMode.ts) 在 VS Code 设置边界将对外值 `vscode`、`auto`、`kettu` 分别映射为协议内部值 `vscode`、`workspace`、`preview`（默认 `auto`，仅工作区内路径启用原生打开，其余留在 Kettu；显式设置不变）。
+1. **打开模式映射**。[src/fileMode.ts](../src/fileMode.ts) 在 VS Code 设置边界将对外值 `vscode`、`auto`、`kettu` 分别映射为协议内部值 `vscode`、`workspace`、`preview`。默认 `auto` 在工作区内启用原生打开。工作区外仅对草稿绝对路径引用复用已打开的本机文档，若无匹配则先确认真实路径。其他外部链接仍交给 Kettu。
 2. **拦截与安全回退**：[web/editor.ts](../web/editor.ts) 拦截文件链接、草稿芯片（补传 `fromDraft`、`endLine` 及芯片后紧随代码块）、目录与 Diff 打开请求；未在宿主处理时通过 `__kettuInternal: true` 回退上游。
 3. **路径校验、跳回与虚拟 Diff**：[src/editor.ts](../src/editor.ts) 与 [src/paths.ts](../src/paths.ts) 通过 `fs.realpath` 验证所有本机路径与工作区边界（`vscode` 模式下工作区外路径弹确认，无法定位时回退 Kettu）。草稿芯片跳回优先核对原始字符范围，代码移动后仅接受唯一文本匹配。原生 Diff 复用上游 `git.fileDiff`，经 [src/diff.ts](../src/diff.ts) 提供的只读虚拟文档 `kettu-diff:` 打开（最多缓存 60 份，二进制或超大 Diff 回退 Kettu 预览）。
 

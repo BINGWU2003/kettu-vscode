@@ -173,7 +173,7 @@
           "description": "Where to open clicked file links, draft code references, and diffs from Kettu.",
           "enumDescriptions": [
             "Open in VS Code and ask about files outside the workspace.",
-            "Open workspace paths in VS Code and preview other paths in Kettu.",
+            "Open workspace paths in VS Code. Reuse open external draft files or confirm before opening them. Preview other paths in Kettu.",
             "Always use Kettu preview."
           ]
         },

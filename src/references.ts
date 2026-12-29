@@ -1,5 +1,5 @@
-import { extname } from 'node:path'
-import { toPosixSlashes } from './paths'
+import { basename, extname } from 'node:path'
+import { relativePosixIfInside, toPosixSlashes } from './paths'
 
 export const MAX_FILE_REFERENCE_BYTES = 1024 * 1024 // 1 MB
 
@@ -86,13 +86,21 @@ export function canUseAtMention(pathLabel: string, inTargetProject: boolean): bo
   return !BREAKS_KETTU_MENTION.test(pathLabel)
 }
 
+// A path relative to any other VS Code root is ambiguous in the target session.
+export function formatPathForTarget(fsPath: string, targetProjectPath: string | null) {
+  const relative = targetProjectPath ? relativePosixIfInside(targetProjectPath, fsPath) : null
+  return relative === null
+    ? { pathLabel: toPosixSlashes(fsPath), inTargetProject: false }
+    : { pathLabel: relative || basename(fsPath), inTargetProject: true }
+}
+
 export function formatPathHeader(
   pathLabel: string,
   inTargetProject: boolean,
   range?: LineRange | null,
   isFolder = false,
 ): string {
-  const cleanPath = toPosixSlashes(pathLabel).replace(/^\/+/, isAbsoluteLike(pathLabel) ? '/' : '')
+  const cleanPath = toPosixSlashes(pathLabel)
   const suffixed = isFolder ? (cleanPath.endsWith('/') ? cleanPath : `${cleanPath}/`) : cleanPath
   const rangePart = range
     ? range.endLine > range.startLine
@@ -101,11 +109,9 @@ export function formatPathHeader(
     : ''
   if (canUseAtMention(suffixed, inTargetProject))
     return `@${suffixed}${rangePart}`
+  if (!inTargetProject && !isFolder && /^(?:[a-z]:)?\/(?!\/)/i.test(suffixed) && !/[`\r\n]/.test(suffixed))
+    return `@\`${suffixed}\`${rangePart}`
   return `\`${suffixed}${rangePart}\``
-}
-
-function isAbsoluteLike(pathLabel: string): boolean {
-  return pathLabel.startsWith('/') || /^[a-z]:[\\/]/i.test(pathLabel)
 }
 
 export interface SelectionReferenceInput {

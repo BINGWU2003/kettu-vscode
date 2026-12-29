@@ -1,4 +1,11 @@
 export function patchComposer(path, code, patch) {
+  // Decorate the draft only. CodeMirror keeps the quoted absolute path for sending and undo.
+  if (path.endsWith('/renderer/src/features/session/composer/editor-chips.tsx')) {
+    const before = '  const chips = findChips(line.text, context)'
+    const after = '  const chips = withExternalFileChips(line.text, findChips(line.text, context))'
+    return `import { withExternalFileChips } from '@vscode-bridge'\n${patch('externalFiles', code, before, after)}`
+  }
+
   if (path.endsWith('/renderer/src/features/session/composer/editor.tsx')) {
     const beforeInsert = `      insert: (text) => {
         const editor = view.current
@@ -67,16 +74,18 @@ export function patchComposer(path, code, patch) {
   }
 
   if (path.endsWith('/renderer/src/features/session/composer/prompt-chips.tsx')) {
+    // Show upstream's external file notice on hover, without asking the agent to read a local file.
+    code = patch('externalHover', code, 'sessionId={sessionId}', 'sessionId={hover.chip.externalFile ? null : sessionId}')
     const before = `    if (chip.path && chip.kind === 'file' && projectPath) {
       openFile(projectPath, chip.path, chip.lines ? Number(chip.lines.split('–')[0]) : null, {
         preview: true,
       })
     }`
-    const after = `    if (chip.path && chip.kind === 'file' && projectPath) {
+    const after = `    if (chip.path && chip.kind === 'file' && (projectPath || chip.externalFile)) {
       const lineParts = chip.lines ? chip.lines.split(/[–-]/) : []
       const startLine = lineParts[0] ? Number(lineParts[0]) : null
       const endLine = lineParts[1] ? Number(lineParts[1]) : null
-      openFile(projectPath, chip.path, startLine, {
+      openFile(projectPath ?? '', chip.path, startLine, {
         preview: true,
         fromDraft: true,
         draftSnippet: draftSnippetAfterChip((editor.current?.text() ?? source.text).slice(chip.to)),

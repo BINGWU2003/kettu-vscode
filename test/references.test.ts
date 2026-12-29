@@ -2,12 +2,14 @@ import { Buffer } from 'node:buffer'
 import { describe, expect, it } from 'vitest'
 import {
   formatFileReferences,
+  formatPathForTarget,
   formatSelectionReference,
   isBinaryBuffer,
   isBinaryExtension,
   locateSnippetInDocument,
   selectionLineRange,
 } from '../src/references'
+import { withExternalFileChips } from '../web/referenceChips'
 
 describe('selectionLineRange', () => {
   it('converts 0-based selections and avoids overcounting when ending at column 0 of next line', () => {
@@ -36,7 +38,7 @@ describe('reference formatting', () => {
     })).toBe('@src/clock.ts:2')
   })
 
-  it('uses backtick header for paths with spaces or outside target project without a code block', () => {
+  it('uses backticks for project paths with spaces without a code block', () => {
     const out = formatSelectionReference({
       pathLabel: 'my docs/example file.md',
       inTargetProject: true,
@@ -53,7 +55,42 @@ describe('reference formatting', () => {
       { pathLabel: 'src/utils', inTargetProject: true, isFolder: true },
       { pathLabel: 'C:\\external\\note.txt', inTargetProject: false },
     ])
-    expect(text).toBe('@src/index.ts `docs/my guide.md` @src/utils/ `C:/external/note.txt`')
+    expect(text).toBe('@src/index.ts `docs/my guide.md` @src/utils/ @`C:/external/note.txt`')
+  })
+})
+
+describe('external draft file chips', () => {
+  it('keeps a full path outside the target project, including another workspace root', () => {
+    const project = '/code/project'
+    const files = ['project', 'other', '中文 文档'].map(root => formatPathForTarget(`/code/${root}/nest-cli.json`, project))
+    const text = formatFileReferences(files)
+    expect(text).toBe('@nest-cli.json @`/code/other/nest-cli.json` @`/code/中文 文档/nest-cli.json`')
+    const chips = withExternalFileChips(text, [
+      { from: 0, to: 14, kind: 'file', path: 'nest-cli.json', label: 'nest-cli.json' },
+    ])
+    expect(chips.map(chip => chip.label)).toEqual(['nest-cli.json', 'other/nest-cli.json', '中文 文档/nest-cli.json'])
+    expect(chips.map(chip => text.slice(chip.from, chip.to))).toEqual([
+      '@nest-cli.json',
+      '@`/code/other/nest-cli.json`',
+      '@`/code/中文 文档/nest-cli.json`',
+    ])
+  })
+
+  it('keeps the range outside quoted paths and avoids nested chips', () => {
+    const file = formatPathForTarget('D:\\My Docs\\a @other file.ts', null)
+    const token = formatSelectionReference({ ...file, startLine: 5, endLine: 9 })
+    expect(token).toBe('@`D:/My Docs/a @other file.ts`:5-9')
+    const text = `📁 ${token} 后续`
+    const from = text.indexOf('@other')
+    expect(withExternalFileChips(text, [{ from, to: from + 6, kind: 'file', path: 'other' }])).toEqual([
+      { from: 3, to: 3 + token.length, kind: 'file', externalFile: true, path: file.pathLabel, label: 'a @other file.ts', lines: '5–9' },
+    ])
+    expect(withExternalFileChips('@`/tmp/a:5`:3', [])).toMatchObject([{ path: '/tmp/a:5', lines: '3' }])
+  })
+
+  it('leaves inline code, relative paths, folders and malformed references alone', () => {
+    for (const text of ['`/tmp/sample.json`', '@`foo.txt`', '@`//server/share`', '@`/folder/`', '@`/invalid', '@`/foo`:5-1'])
+      expect(withExternalFileChips(text, [])).toEqual([])
   })
 })
 
