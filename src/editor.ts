@@ -68,9 +68,14 @@ export function createEditor(t: Messages, diffProvider: KettuDiffProvider, panel
       if (mode === 'workspace') {
         if (!absoluteDraft)
           return false
-        // A draft is editable. Never grant disk access just because a chip names a file.
-        const uri = Uri.file(verified.realPath)
-        openDocument = workspace.textDocuments.find(doc => doc.uri.scheme === 'file' && doc.uri.fsPath === uri.fsPath)
+        // VS Code can retain a junction or Windows short path in the document URI.
+        // Prefer that exact buffer, but keep using the verified real path for new opens.
+        const documents = workspace.textDocuments
+        const findOpen = (path: string) => {
+          const { fsPath } = Uri.file(path)
+          return documents.find(doc => doc.uri.scheme === 'file' && doc.uri.fsPath === fsPath)
+        }
+        openDocument = findOpen(verified.fsPath) ?? findOpen(verified.realPath)
       }
       if (!openDocument) {
         const decision = await confirmOutsideWorkspace(verified.realPath, !absoluteDraft)

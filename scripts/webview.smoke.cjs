@@ -186,6 +186,7 @@ exports.run = async function () {
     await delay(200)
 
     // A file outside both projects must use its absolute path and the same file widget.
+    frame = sidebarFrame
     const externalUri = vscode.Uri.file(path.join(process.env.KETTU_SMOKE_DIR, 'external folder', 'nest-cli.json'))
     fs.mkdirSync(path.dirname(externalUri.fsPath), { recursive: true })
     fs.writeFileSync(externalUri.fsPath, '{\n  "value": true\n}\n')
@@ -198,11 +199,17 @@ exports.run = async function () {
       await externalChip.locator('img, svg').first().waitFor({ timeout: 10000 })
       await vscode.window.showTextDocument(otherDoc, { viewColumn: textEditor.viewColumn })
       await externalChip.click({ timeout: 5000 })
-      for (let i = 0; i < 30 && vscode.window.activeTextEditor?.document !== externalDoc; i++)
+      const restoredExternal = editor => editor?.document === externalDoc && (selection.isEmpty || editor.selection.isEqual(selection))
+      for (let i = 0; i < 30 && !restoredExternal(vscode.window.activeTextEditor); i++)
         await delay(150)
       const externalJump = vscode.window.activeTextEditor
-      if (externalJump?.document !== externalDoc || (!selection.isEmpty && !externalJump.selection.isEqual(selection)))
-        throw new Error('External file chip did not restore the original document and selection')
+      if (externalJump?.document !== externalDoc) {
+        const kind = selection.isEmpty ? 'whole file' : 'selection'
+        const alias = fs.realpathSync.native(externalUri.fsPath) !== externalUri.fsPath
+        throw new Error(`External chip did not restore the original document (${kind}, path differs from real path: ${alias})`)
+      }
+      if (!restoredExternal(externalJump))
+        throw new Error(`External chip restored the wrong selection: ${JSON.stringify(externalJump.selection)}`)
       await sidebarInput.focus()
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
       await externalChip.waitFor({ state: 'detached', timeout: 5000 })
@@ -210,7 +217,6 @@ exports.run = async function () {
     console.log('Verified external file icons, whole file preview, exact range and undo')
 
     // Send message in session A and verify streamed reply
-    frame = sidebarFrame
     await sidebarInput.click({ timeout: 10000 })
     await sidebarInput.pressSequentially('hello')
     await sidebarInput.press('Enter')
