@@ -1,5 +1,11 @@
 # kettu-vscode
 
+## 0.4.4
+
+### Patch Changes
+
+- 6db4c0a: Upgrade bundled Kettu Web to v0.2.0 (3dcbb083) with a cross-project Overview, a two-column Inbox, and previews for stashed drafts.
+
 ## 0.4.3
 
 ### Patch Changes
