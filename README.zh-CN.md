@@ -4,7 +4,7 @@
 
 [English](README.md) · **简体中文**
 
-[![Kettu v0.1.112](https://img.shields.io/badge/Kettu-v0.1.112-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.1.112)
+[![Kettu v0.2.0](https://img.shields.io/badge/Kettu-v0.2.0-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.2.0)
 
 在 VS Code 侧边栏或编辑器标签页继续本机 [Kettu Desktop](https://github.com/KettuAI/Kettu) 对话。双视图共享一次配对，按 **Alt+J**（macOS 为 **Option+J**）可将当前文件或选区插入草稿，并支持从对话直接跳回本机源码或原生 VS Code Diff。
 
