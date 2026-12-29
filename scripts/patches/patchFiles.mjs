@@ -15,6 +15,7 @@ export function patchFiles(path, code, patch) {
   }
 
   if (path.endsWith('/renderer/src/stores/files.ts')) {
+    // Intercept file/folder/diff actions for VS Code native handling; __kettuInternal skips re-interception on fallback.
     const openFileBefore = `  const resolved = !options.agent ? resolveRootFileRef(projectPath, path, options.root) : null`
     const openFileAfter = `  if (interceptOpenFile(projectPath, path, line, options as any, () => openFile(projectPath, path, line, { ...options, __kettuInternal: true } as any))) return
   ${openFileBefore}`

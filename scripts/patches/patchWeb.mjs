@@ -115,6 +115,7 @@ function openInExternalBrowser(url: string) {
     // VS Code owns the Webview service worker. Use Kettu's built-in Blob fallback.
     code = patch('media', code, 'startMediaWorker(mediaWorker)', '')
     code = patch('link', code, '  link.onState((state) => {', LAUNCH_LINK_STATE_HOOK)
+    // Expose Kettu stores and host RPC to the bridge once the app mounts.
     code = patch('runtime', code, '  markWebAppMounted()', LAUNCH_RUNTIME_HOOK)
     return LAUNCH_BRIDGE_IMPORT + code
   }
@@ -134,6 +135,7 @@ function openInExternalBrowser(url: string) {
     ['dial', 'dialWebSocket(channelUrl(location))', 'dialVSCode()'],
     ['address', 'pageAddress(location)', 'localAddress'],
     ['name', 'const name = deviceName(browser)', 'const name = \'VS Code · \' + deviceName(browser)'],
+    // VS Code Webviews have no plugin shell, root URL history, or location reload; route lifecycle resets through the host.
     ['pluginShell', 'const pluginShell = hasPluginShell()', 'const pluginShell = Promise.resolve(false)'],
     ['history', 'history.replaceState(null, \'\', \'/\')', ''],
     ['replace', 'location.replace(\'/\')', 'reloadView()'],

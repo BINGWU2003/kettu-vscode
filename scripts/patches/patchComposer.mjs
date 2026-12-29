@@ -7,6 +7,7 @@ export function patchComposer(path, code, patch) {
   }
 
   if (path.endsWith('/renderer/src/features/session/composer/editor.tsx')) {
+    // Isolate inserted references as a single undo step and suppress duplicate native Webview undo events.
     const beforeInsert = `      insert: (text) => {
         const editor = view.current
         if (!editor) return

@@ -6,7 +6,7 @@
 
 [![Kettu v0.2.0](https://img.shields.io/badge/Kettu-v0.2.0-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.2.0)
 
-Continue your local [Kettu Desktop](https://github.com/KettuAI/Kettu) conversations in the VS Code sidebar or an editor tab. Pair once across both views, press **Alt+J** (**Option+J** on macOS) to insert the current file or selection into your draft, and jump back to local files or native VS Code diffs from chat.
+Continue your local [Kettu Desktop](https://github.com/KettuAI/Kettu) conversations in the VS Code sidebar or an editor tab. Pair once across both views, press **Alt+J** (**Option+J** on macOS) to reference files or selections in your draft, and jump back to local files or native VS Code diffs from chat.
 
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=BINGWU2003.kettu-vscode) · [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases/latest)
 
@@ -16,23 +16,20 @@ Continue your local [Kettu Desktop](https://github.com/KettuAI/Kettu) conversati
 
 ## Get started
 
-Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop running on the same computer with direct connections enabled on loopback (`127.0.0.1`).
+Requires desktop VS Code 1.97+, a trusted workspace, and Kettu Desktop running on the same machine with loopback (`127.0.0.1`) direct connections enabled.
 
 1. **Install** from [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=BINGWU2003.kettu-vscode), or download a VSIX from [GitHub Releases](https://github.com/BINGWU2003/kettu-vscode/releases/latest) and run `Extensions: Install from VSIX...`.
-2. **Enable direct access** in Kettu Desktop's remote access settings and make sure the listener accepts loopback connections.
-3. **Open** Kettu from the Activity Bar (`Kettu: Open Sidebar`) or run `Kettu: Open in Editor` from the Command Palette.
-4. **Pair** by adding a device in Kettu Desktop, pasting the full pairing link into either VS Code view, and approving the device in Kettu Desktop. Once approved, the other view connects automatically.
+2. **Enable direct access** in Kettu Desktop's remote access settings and allow loopback connections.
+3. **Open** Kettu from the Activity Bar (`Kettu: Open Sidebar`) or Command Palette (`Kettu: Open in Editor`).
+4. **Pair** by adding a device in Kettu Desktop, pasting the full pairing link into either view, and approving it in Desktop. The other view connects automatically.
 
-## Working with projects and code
+## Highlights
 
-- **Projects & Git worktrees** — Automatically matches open VS Code workspaces and Git worktrees to Kettu projects and sessions (controlled by `kettu.autoOpenWorkspace`, enabled by default; never interrupts manual navigation or existing drafts). Choose a project when multiple projects match. Run `Kettu: Add Workspace to Kettu` to add an unmatched workspace folder manually.
-- **Views & conversations** — The sidebar and editor tab can show different conversations simultaneously while sharing one paired device identity per port. In a narrow sidebar, use the conversation drawer at the top left.
-- **Code & file references** — Select code in an editor and press `Alt+J` (`Option+J` on macOS) or right-click **Reference in Kettu** to insert a compact file and line reference (`@path:line`) without pasting a code block into the most recently focused Kettu draft, with single-step undo and no auto-send. Without a selection, the shortcut and Command Palette reference the active file. The editor context menu references the current nonblank line or the file on a blank line. Click a draft chip to select the original code, even after a move if the text still has a unique match.
-- **Explorer references** — Select one or more files or folders in the Explorer, right-click, and choose **Reference in Kettu** to add them to the draft. Binary files and files larger than 1 MB are skipped with a notice.
-- **External file references** — Use `Alt+J` to reference a local file outside the current Kettu project. The draft shows the file icon and name. The message includes the absolute path and any selected line numbers. By default, clicking the reference returns to the open document in VS Code or asks before opening a new file outside the workspace.
-- **File links & native diffs** — The default `auto` mode opens workspace files, folders and diffs in VS Code. Ordinary links outside the workspace stay in Kettu.
-- **Web links** — Clicking HTTP(S) links respects Kettu's confirmation prompt and site preferences, opens once in your external browser, and offers to copy the link if opening fails.
-- **Connection diagnostics** — Check the status bar indicator or run `Kettu: Connection Status` to inspect local issues (desktop offline, direct disabled, port unreachable, revoked pairing, credentials error, or version mismatch) and run quick recovery actions.
+- **Projects & Git worktrees** — Automatically matches open workspaces and Git worktrees to Kettu projects and sessions (`kettu.autoOpenWorkspace`, never interrupts manual navigation or existing drafts), with a picker on multiple matches and `Kettu: Add Workspace to Kettu` for manual addition.
+- **Dual views** — The sidebar and editor tab can show different conversations simultaneously while sharing one paired device identity per port.
+- **Code, Explorer & external references** — Press `Alt+J` (`Option+J` on macOS) or right-click **Reference in Kettu** in an editor or the Explorer to insert compact `@path:line` references into the most recently focused draft (single-step undo, never auto-sends; skips binary and >1 MB Explorer files). External files keep their absolute path and line numbers. Click any draft chip to jump back to the original code.
+- **Native files, diffs & web links** — Opens workspace files, folders, and diffs in VS Code by default (`kettu.fileOpenMode: auto`), while external HTTP(S) links respect Kettu's confirmation and site preferences and open in your system browser.
+- **Connection diagnostics** — Click the status bar item or run `Kettu: Connection Status` to inspect local connection health, compare versions, or run quick recovery actions.
 
 ## Commands and shortcuts
 
@@ -40,32 +37,29 @@ Requires desktop VS Code 1.97 or later, a trusted workspace, and Kettu Desktop r
 | --- | --- | --- |
 | `Kettu: Open Sidebar` | Activity Bar | Focus the Kettu sidebar view |
 | `Kettu: Open in Editor` | Sidebar title bar / Command Palette | Open or focus Kettu in an editor tab |
-| `Reference in Kettu` | `Alt+J` (`Option+J` on macOS) / Editor & Explorer context menu | Insert the active selection, active file, or Explorer selection into the most recently focused Kettu draft |
-| `Kettu: Add Project` | Sidebar folder-plus button / Command Palette | Choose any local folder to add without switching VS Code workspaces |
-| `Kettu: Add Workspace to Kettu` | Command Palette | Manually add an open VS Code workspace folder to Kettu projects |
-| `Kettu: Connection Status` | Status bar / Command Palette | Inspect local connection diagnostics and run quick actions |
-| `Kettu: Copy Diagnostics` | Connection Status / Command Palette | Copy version and connection details for a bug report |
-| `Kettu: Reconnect` | Sidebar title bar / Command Palette | Re-read the local port configuration and reconnect |
-| `Kettu: Forget Pairing` | Command Palette | Clear local credentials for the current port and return both views to pairing |
+| `Reference in Kettu` | `Alt+J` (`Option+J` on macOS) / Editor & Explorer menu | Insert the active selection, file, or Explorer items into the latest draft |
+| `Kettu: Add Project` | Sidebar folder-plus / Command Palette | Add any local folder without switching VS Code workspaces |
+| `Kettu: Add Workspace to Kettu` | Command Palette | Add an open VS Code workspace folder to Kettu |
+| `Kettu: Connection Status` | Status bar / Command Palette | Inspect local connection status and run recovery actions |
+| `Kettu: Copy Diagnostics` | Status menu / Command Palette | Copy redacted version and connection info for bug reports |
+| `Kettu: Reconnect` | Sidebar title bar / Command Palette | Re-read local port settings and reconnect |
+| `Kettu: Forget Pairing` | Command Palette | Clear local credentials for the current port in both views |
 
 ## Settings
 
 | Setting | Scope | Default | Description |
 | --- | --- | --- | --- |
-| `kettu.port` | Machine | `0` | Local Kettu direct TCP port on `127.0.0.1`. Use `0` to read the port from local Kettu Desktop settings, or set an explicit port for custom data directories or a local daemon. |
-| `kettu.fileOpenMode` | User / Workspace | `auto` | `auto` opens workspace paths and external draft file references in VS Code. Other paths stay in Kettu. `vscode` prefers VS Code and asks about paths outside the workspace. `kettu` keeps previews in Kettu, subject to project access limits. |
-| `kettu.autoOpenWorkspace` | User / Workspace | `true` | Automatically matches open VS Code workspaces and Git worktrees to Kettu projects and sessions without interrupting manual navigation or existing drafts. |
-| `kettu.addWorkspaceMode` | Machine | `prompt` | When matching is enabled but no project matches, `prompt` asks first, `always` adds the first local folder automatically, and `never` leaves it for manual addition. |
-| `kettu.enableReferenceShortcut` | Application | `true` | Disable the default shortcut to avoid conflicts with another extension. |
+| `kettu.port` | Machine | `0` | Direct TCP port on `127.0.0.1`. `0` reads local Kettu Desktop settings automatically. |
+| `kettu.fileOpenMode` | User / Workspace | `auto` | `auto` opens workspace paths and external draft references in VS Code; `vscode` prefers VS Code (confirming outside paths); `kettu` keeps previews in Kettu. |
+| `kettu.autoOpenWorkspace` | User / Workspace | `true` | Automatically match open workspaces and Git worktrees to Kettu projects and sessions. |
+| `kettu.addWorkspaceMode` | Machine | `prompt` | When no project matches: `prompt` asks first, `always` adds the first local folder, `never` stays manual. |
+| `kettu.enableReferenceShortcut` | Application | `true` | Disable the default shortcut to avoid conflicts with other extensions. |
 
-## Connection, security, and notes
+## Security and notes
 
-Click the Kettu status bar item to compare the extension, embedded Web build and upstream commit with the connected Desktop version. You can also run **Kettu: Copy Diagnostics** with no view open. The report includes versions, the upstream commit, connection state, port discovery mode, VS Code version, platform and architecture. Unavailable versions appear as `unknown`. It excludes host and device names, port numbers, paths, pairing data and conversation content. Nothing is sent automatically.
-
-- **Automatic recovery** — Disconnected views using automatic discovery check the desktop settings every six seconds. A changed port triggers a reconnect unless the view is locked or has a draft. A new port may require pairing again. Existing credentials stay with their original port.
-- **Shared pairing** — Both views share one device identity per port in VS Code SecretStorage and restore pairing after a window reload. Each view maintains its own connection and screen lock. Browser pairings are separate.
-- **Local loopback only** — The extension connects only to `127.0.0.1` using full local pairing links. Remote hosts, relay connections, short codes, Artifacts, and remote desktop are outside this release.
-- **Security & revoking access** — Keep pairing links private; a paired device can interact with coding agents and terminals on the host. `Kettu: Forget Pairing` clears local credentials only; remove the device in Kettu Desktop to revoke access on the host.
+- **Local loopback only** — Connects only to `127.0.0.1` with full local pairing links. Remote hosts, relay, short codes, Artifacts, and remote desktop are not supported.
+- **Shared pairing & recovery** — Both views share one device identity per port in VS Code SecretStorage (independent of browser pairings) and restore across reloads. Disconnected views on automatic port discovery detect port changes automatically unless locked or holding a draft.
+- **Privacy & revoking access** — Keep pairing links private; paired devices can control coding agents and terminals on the host. `Kettu: Forget Pairing` clears local credentials only—remove the device in Kettu Desktop to revoke host access. `Kettu: Copy Diagnostics` copies only redacted version/environment metadata to your clipboard.
 
 ## Build from source
 
@@ -77,10 +71,10 @@ pnpm setup:upstream
 pnpm ext:package
 ```
 
-See the [maintenance guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/maintenance.md) for local debugging, desktop smoke tests, architecture and adaptation docs, upstream upgrades, and release workflows.
+See the [development guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/development.md) for debugging, desktop smoke tests, upstream upgrades, and release workflows.
 
-## More information
+## License
 
-This extension uses [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu), retains the template [MIT notice](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md), and bundles upstream `affectUI` components under separate terms ([LICENSE-EXCEPTION](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION)). The bundled Kettu Web version is pinned in [`.kettu-release.json`](https://github.com/BINGWU2003/kettu-vscode/blob/master/.kettu-release.json).
+Licensed under [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu), retaining the template [MIT notice](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md) and bundling upstream `affectUI` under separate terms ([LICENSE-EXCEPTION](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION)). Pinned Kettu Web release: [`.kettu-release.json`](https://github.com/BINGWU2003/kettu-vscode/blob/master/.kettu-release.json).
 
-[Changelog](https://github.com/BINGWU2003/kettu-vscode/blob/master/CHANGELOG.md) · [Maintenance guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/maintenance.md) · [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu) · [License exception](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION) · [Template MIT](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md)
+[Changelog](https://github.com/BINGWU2003/kettu-vscode/blob/master/CHANGELOG.md) · [Development guide (Chinese)](https://github.com/BINGWU2003/kettu-vscode/blob/master/docs/development.md) · [AGPL-3.0-only](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.kettu) · [License exception](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE-EXCEPTION) · [Template MIT](https://github.com/BINGWU2003/kettu-vscode/blob/master/LICENSE.md)
