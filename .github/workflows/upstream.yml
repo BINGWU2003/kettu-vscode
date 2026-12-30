@@ -1,16 +1,15 @@
-name: Kettu upstream compatibility
+name: Upstream compatibility
 
 on:
   schedule:
     - cron: '23 6 * * *'
-    - cron: '43 6 * * 1'
   workflow_dispatch:
     inputs:
       tag:
-        description: Optional stable Kettu tag (vX.Y.Z). Defaults to the latest release.
+        description: Optional stable tag (vX.Y.Z), defaults to the latest release
         type: string
       force:
-        description: Build even when the selected release matches the pin
+        description: Test the selected release even if it matches the pin
         type: boolean
         default: false
 
@@ -18,62 +17,70 @@ permissions:
   contents: read
 
 jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify gitlink, remote tag and selected stable release
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          args=()
+          if [[ -n "$TAG" ]]; then
+            args+=(--tag "$TAG")
+          fi
+          node scripts/update-upstream.mjs --probe "${args[@]}"
+
   compatibility:
-    if: github.event.schedule != '43 6 * * 1'
+    needs: probe
+    if: needs.probe.outputs.changed == 'true' || inputs.force
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - &checkout
-          uses: actions/checkout@v5
-          with:
-            fetch-depth: 1
-            submodules: true
-            persist-credentials: false
-      - &pnpm
-          uses: pnpm/action-setup@v6
-      - &node
-          uses: actions/setup-node@v5
-          with:
-            node-version: 24
-            cache: pnpm
-      - name: Validate the locked release, peeled tag and selected candidate
-        id: probe
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          if [[ -z "$TAG" ]]; then
-            node scripts/update-upstream.mjs --check --latest
-          else
-            node scripts/update-upstream.mjs --check --tag "$TAG"
-          fi
-      - if: steps.probe.outputs.changed == 'true' || inputs.force
-        run: pnpm install --frozen-lockfile
-      - name: Build the selected stable Kettu in this checkout
-        if: steps.probe.outputs.changed == 'true' || inputs.force
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.probe.outputs.tag }}
-        run: |
-          pnpm update:upstream --tag "$TAG"
-          echo "Verified Kettu $(jq -r .tag .kettu-release.json) at $(jq -r .commit .kettu-release.json)" >> "$GITHUB_STEP_SUMMARY"
-
-  pinned-arm64:
-    if: github.event.schedule == '43 6 * * 1'
-    runs-on: macos-15
-    timeout-minutes: 40
-    steps:
-      - *checkout
-      - *pnpm
-      - *node
-      - name: Confirm ARM64 and validate the locked upstream
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$(uname -m)" = arm64
-          node scripts/update-upstream.mjs --check --tag "$(jq -er .tag .kettu-release.json)"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            upstream/kettu/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm setup:upstream
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      - name: Check and package the selected release
+        if: needs.probe.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.probe.outputs.tag }}
+        run: pnpm upstream:update --tag "$TAG" --package
+      - name: Check and package the pinned release
+        if: needs.probe.outputs.changed == 'false'
+        run: |
+          pnpm setup:upstream
+          pnpm typecheck
+          pnpm test
+          pnpm ext:package
+      - if: needs.probe.outputs.changed == 'false'
+        run: pnpm lint
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: upstream-${{ needs.probe.outputs.tag }}-${{ github.run_attempt }}
+          path: '*.vsix'
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

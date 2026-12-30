@@ -47,9 +47,11 @@ pnpm test:integration
 
 发版与升级前须使用日常 Kettu Desktop 与真实 Agent 核对：工具审批、取消生成、双端实时同步，以及升级后旧配对记录无感恢复；无法执行的检查须明确说明。
 
+打包时，`pnpm ext:package` 执行一次 `vscode:prepublish`，再按 `package.json` 的 `files` 清单复制到临时目录，移除开发依赖和脚本后交给 VSCE。可用 `--out <路径>` 指定输出文件，打包后自动检查该文件。
+
 ## 持续集成与成品验收
 
-[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。发布流程图中，`checks / linux` 单独运行，`checks / check` 矩阵包含 Windows 和 Intel macOS（`macos-15-intel`）。三个平台并行安装冻结依赖、执行类型检查、单测和构建，Linux 另跑 lint 并核对远端标签解引用、锁定提交与子模块 HEAD。矩阵中任一平台失败不会取消另一平台，三个平台均通过后才能发布。
+[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。发布流程图中，`checks / linux` 单独运行，`checks / check` 矩阵包含 Windows 和 Intel macOS（`macos-15-intel`）。Linux 运行 `pnpm verify` 和完整打包，并核对远端标签解引用、锁定提交与子模块 HEAD。Windows 和 macOS 安装上游共享模块后运行 `pnpm verify:host`，保留单测和宿主构建，跳过完整 Web 构建。每周一在 `macos-15` 上检查锁定版本并确认 ARM64 架构。普通 CI 和上游检查的 VSIX 产物保留 7 天。外部 Actions 固定到提交 SHA，Dependabot 每周分组检查更新。矩阵中任一平台失败不会取消另一平台，三个平台均通过后才能发布。
 
 - Linux 的 `pnpm ext:package` 包含构建和 `pnpm check:vsix`，校验扩展版本和包内上游锁定信息。每次尝试独立上传，PR 也上传。工作流传递制品 ID 和 **VSIX 文件本身** 的 SHA-256。已有 Release 时 Linux 构建源码并检查下载的原包，避免重新制包。
 - Linux 下载稳定版 VS Code，解压本次 VSIX，在 Xvfb 下用同一个 `extension/` 依次验证侧边栏优先和编辑器优先配对。两轮分别使用隔离配置。测试通过且原包 SHA-256 不变后才上传，失败会阻止发布。Windows 与 macOS 独立执行跨平台检查。
@@ -92,10 +94,10 @@ if ($LASTEXITCODE) { throw 'Editor-first test failed' }
 
 锁定版本记录在 [.kettu-release.json](../.kettu-release.json) 与 `upstream/kettu`（详见 [scripts/update-upstream.mjs](../scripts/update-upstream.mjs)，定时只读巡检见 [upstream.yml](../.github/workflows/upstream.yml)）。
 
-每日巡检先校验当前正式 Release、远程标签指向和子模块 HEAD，再解析最新正式版。版本未变时跳过项目安装与构建。手动运行可指定 `tag`（`vX.Y.Z`），勾选 `force` 可重检相同版本。每周一另用 `macos-15` 确认 ARM64、校验并构建锁定版本，不跟随最新版本。两项巡检只有读取权限，候选升级仅发生在临时检出中。
+每日巡检先校验当前正式 Release、远程标签指向和主仓中的子模块指针，再解析最新正式版。版本未变时跳过项目安装与构建。手动运行可指定 `tag`（`vX.Y.Z`），勾选 `force` 可重检相同版本。兼容性任务在临时检出中执行类型检查、lint、单测和 VSIX 打包校验，通过后上传成品包。只有远程读取权限。
 
-1. 确保主仓与 `upstream/kettu` 均无未提交改动，运行 `pnpm update:upstream --check` 查看候选正式版。
-2. 执行 `pnpm update:upstream`（或 `--tag vX.Y.Z` / `--latest`）。脚本会自动校验 Release/Tag 哈希、切换子模块、同步更新 `.kettu-release.json` 与双语 README 徽章、安装冻结依赖，并跑完 `typecheck` / `lint` / `test` / `build`（含补丁审计）。
+1. 确保主仓与 `upstream/kettu` 均无未提交改动，运行 `pnpm upstream:check` 查看候选正式版。
+2. 执行 `pnpm upstream:update`（或 `--tag vX.Y.Z` / `--latest`）。脚本会自动校验 Release/Tag 哈希、切换子模块、同步更新 `.kettu-release.json` 与双语 README 徽章、安装冻结依赖，并跑完 `typecheck` / `lint` / `test` / `build`（含补丁审计）。
 3. 若补丁审计失败，对照上游差异更新 `scripts/patches/*`、[scripts/patch-audit.mjs](../scripts/patch-audit.mjs) 与适配层，逐项核对上方不变量后重跑检查。
 4. 通过后执行 `pnpm ext:package`、双顺序 `pnpm test:integration` 与实机兼容性/许可证核对（含 `dist/web/third-party-notices.txt`），随后将子模块指针、`.kettu-release.json`、双语徽章、适配改动与英文 Changeset 一并提交。
 
@@ -113,6 +115,6 @@ if ($LASTEXITCODE) { throw 'Editor-first test failed' }
 3. 仅同仓已合并到 `master` 的版本 PR 的精确合并提交可以发版。稳定版本必须相对上一版本和合并前第一父提交严格递增，不能遗留 Changeset，首条更新说明须匹配版本且非空，上游锁必须匹配 gitlink。
 4. 发布任务按唯一的正整数产物 ID 下载 Linux 已验收的安装包并复核摘要。全部 CI 通过后按版本串行创建正式 Release，记录 `SHA256: <摘要>`，回读标签、目标提交、发布状态和原包。Marketplace 与 Open VSX 并行下载并校验同一原件，各自按版本串行，重复版本跳过。
 
-**凭据与恢复备忘**：仓库需开启 `Allow GitHub Actions to create and approve pull requests`；Marketplace 在发布者后台为 `BINGWU2003` 配置 Trusted Publishing（仓库 `kettu-vscode`、工作流 `release.yml`、Environment 留空，使用 OIDC）；Open VSX 配置仓库 Secret `OVSX_PAT`。单市场发布失败修复凭据后直接 **Re-run failed jobs**（`--skip-duplicate` 会跳过已发布目标）；缺少 `OVSX_PAT` 时 Open VSX 会失败，补齐后重试。
+**凭据与恢复备忘**：仓库需开启 `Allow GitHub Actions to create and approve pull requests`；Marketplace 在发布者后台为 `BINGWU2003` 配置 Trusted Publishing（仓库 `kettu-vscode`、工作流 `release.yml`、Environment 留空，使用 OIDC）；Open VSX 配置仓库 Secret `OVSX_PAT`。单市场发布失败修复凭据后直接 **Re-run failed jobs**（`--skip-duplicate` 会跳过已发布目标）；未配置 `OVSX_PAT` 时会提示并跳过 Open VSX 发布。
 
-若需要手动补发市场，在 `master` 上运行 [发布工作流](../.github/workflows/release.yml)，填写已发布版本号（如 `0.4.4`，不含 `v`）。工作流从原标签定位历史提交，再核对其属于主线历史、版本 PR 与正式 Release，使用该提交和原包重跑三平台验收。手动运行不能创建 Release 或更新版本 PR。标签、原提交、正式 Release、摘要和附件任一缺失或冲突都会阻断补发。首次创建前，即使按标签查询返回 404，写入任务也会逐页排查同名草稿或其他 Release。查询失败时停止创建。禁止移动标签或覆盖附件，需要修复时新增 Changeset。
+若需要手动补发市场，在 `master` 上运行 [发布工作流](../.github/workflows/release.yml)，在 `commit` 填写原版本 PR 的完整 40 位合并 SHA。工作流核对提交属于主线历史、版本 PR 与正式 Release，使用该提交和原包重跑三平台验收。手动运行不能创建 Release 或更新版本 PR。标签、原提交、正式 Release、摘要和附件任一缺失或冲突都会阻断补发。首次创建前，即使按标签查询返回 404，写入任务也会逐页排查同名草稿或其他 Release。查询失败时停止创建。禁止移动标签或覆盖附件，需要修复时新增 Changeset。

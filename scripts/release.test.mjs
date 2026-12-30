@@ -92,13 +92,12 @@ it('applies all merge checks to both push and manual recovery, reading the histo
     const env = {
       GITHUB_EVENT_NAME: manual ? 'workflow_dispatch' : 'push',
       GITHUB_REF: 'refs/heads/master',
-      REQUESTED_VERSION: manual ? current.version : '',
+      RELEASE_COMMIT: manual ? sha : '',
       GITHUB_SHA: manual ? 'e'.repeat(40) : sha,
       GITHUB_REPOSITORY: repo,
       BEFORE: 'previous',
     }
     const commands = {
-      'git rev-parse refs/tags/v0.1.0^{commit}': sha,
       [`git merge-base --is-ancestor ${sha} ${env.GITHUB_SHA}`]: '',
       'git show previous:package.json': before,
       [`git show ${sha}^1:package.json`]: before,
@@ -116,10 +115,13 @@ it('applies all merge checks to both push and manual recovery, reading the histo
     }
     const check = () => detect(env, exec, () => hash)
     assert.deepEqual(await check(), { version: current.version, commit: sha, original: hash })
-    if (manual)
+    if (manual) {
       await assert.rejects(detect(env, exec, () => ''), /existing Release/)
-    else
+      await assert.rejects(detect({ ...env, RELEASE_COMMIT: current.version }, exec, () => hash))
+    }
+    else {
       assert.equal((await detect(env, exec, () => '')).original, '')
+    }
     await assert.rejects(detect({ ...env, GITHUB_REF: 'refs/heads/fork' }, exec, () => hash))
     for (const [command, bad] of [
       [`gh api repos/${repo}/commits/${sha}/pulls`, '[]'],
@@ -137,7 +139,7 @@ it('applies all merge checks to both push and manual recovery, reading the histo
 })
 
 it('creates once and reuses verified bytes across reruns and market retries without overwriting', async () => {
-  const env = { GITHUB_EVENT_NAME: 'push', COMMIT: sha, SHA256: hash, VERSION: current.version, ORIGINAL_SHA256: '' }
+  const env = { GITHUB_EVENT_NAME: 'push', COMMIT: sha, SHA256: hash, VERSION: current.version, ORIGINAL: '' }
   const file = 'kettu-vscode-0.1.0.vsix'
   const files = {
     'package.json': JSON.stringify(current),
@@ -166,10 +168,10 @@ it('creates once and reuses verified bytes across reruns and market retries with
       files[`${args.at(-1)}/${file}`] = downloaded
     },
   }
-  const manual = { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', ORIGINAL_SHA256: hash }
+  const manual = { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', ORIGINAL: hash }
   await assert.rejects(publish('publish', manual, io))
   await assert.rejects(publish('download', env, io))
-  await assert.rejects(publish('publish', { ...env, ORIGINAL_SHA256: hash }, io))
+  await assert.rejects(publish('publish', { ...env, ORIGINAL: hash }, io))
   assert.equal(creates, 0)
   assert.equal(await publish('publish', env, io), file)
   await publish('publish', env, io)

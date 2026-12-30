@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import process from 'node:process'
 import { strFromU8, unzipSync } from 'fflate'
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const pin = JSON.parse(readFileSync('.kettu-release.json', 'utf8'))
-const file = `${manifest.name}-${manifest.version}.vsix`
+const file = process.argv[2] ?? `${manifest.name}-${manifest.version}.vsix`
 const zip = unzipSync(readFileSync(file))
 function entry(path) {
   const data = zip[`extension/${path}`]

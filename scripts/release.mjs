@@ -92,16 +92,13 @@ export async function original(version, sha, exec = run, get = request) {
 }
 
 export async function detect(env, exec = run, lookup = original) {
-  const { BEFORE, GITHUB_REPOSITORY: repo, GITHUB_SHA: head, REQUESTED_VERSION: requested } = env
+  const { BEFORE, GITHUB_REPOSITORY: repo, GITHUB_SHA: head } = env
   assert.equal(env.GITHUB_REF, 'refs/heads/master')
   const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch'
-  let sha = head
-  if (manual) {
-    assert.match(requested, stable)
-    sha = exec('git', 'rev-parse', `refs/tags/v${requested}^{commit}`)
-    assert.match(sha, commit)
+  const sha = manual ? env.RELEASE_COMMIT : head
+  assert.match(sha, commit)
+  if (manual)
     exec('git', 'merge-base', '--is-ancestor', sha, head)
-  }
   const show = path => exec('git', 'show', `${sha}:${path}`)
   const current = JSON.parse(show('package.json'))
   const ordinary = { commit: sha, version: '', original: '' }
@@ -111,8 +108,6 @@ export async function detect(env, exec = run, lookup = original) {
   }
   assert.equal(current.name, 'kettu-vscode')
   assert(isVersionBump(JSON.parse(exec('git', 'show', `${sha}^1:package.json`)), current), 'Expected version bump on the merge itself')
-  if (manual)
-    assert.equal(current.version, requested)
   const pulls = JSON.parse(exec('gh', 'api', `repos/${repo}/commits/${sha}/pulls`))
   assert(pulls.some(pr => isVersionPR(pr, repo, sha)), 'Only a merged Changesets version PR may change the version')
   const files = exec('git', 'ls-tree', '-rz', '--name-only', sha, '.changeset').split('\0')
@@ -145,15 +140,15 @@ export async function publish(mode, env, { exec = run, lookup = original, read =
     verifyBytes(read(file), hash)
   let recorded = await lookup(version, sha)
   if (!recorded) {
-    assert(!market && env.GITHUB_EVENT_NAME === 'push' && env.ORIGINAL_SHA256 === '', 'Refusing to recreate a missing Release')
+    assert(!market && env.GITHUB_EVENT_NAME === 'push' && env.ORIGINAL === '', 'Refusing to recreate a missing Release')
     const notes = releaseNotes(read('CHANGELOG.md', 'utf8'), version, JSON.parse(read('.kettu-release.json', 'utf8')))
     write('notes.md', `${notes}\nSHA256: ${hash}\n`)
     exec('gh', 'release', 'create', tag, file, '--target', sha, '--title', tag, '--notes-file', 'notes.md')
     recorded = await lookup(version, sha)
   }
   assert.equal(recorded, hash, 'Release digest differs from tested VSIX')
-  if (env.ORIGINAL_SHA256)
-    assert.equal(recorded, env.ORIGINAL_SHA256)
+  if (env.ORIGINAL)
+    assert.equal(recorded, env.ORIGINAL)
   const dir = market ? '.' : 'original'
   exec('gh', 'release', 'download', tag, '--pattern', file, '--dir', dir)
   verifyBytes(read(`${dir}/${file}`), hash)

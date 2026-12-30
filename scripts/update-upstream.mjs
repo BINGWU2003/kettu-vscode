@@ -37,7 +37,7 @@ async function resolveRelease(tag) {
   return validateRelease(release, tag, git(root, 'ls-remote', '--exit-code', remote, ref, `${ref}^{}`))
 }
 
-function verify() {
+function verify(packageVsix) {
   const env = { ...process.env }
   delete env.GH_TOKEN
   delete env.GITHUB_TOKEN
@@ -52,21 +52,24 @@ function verify() {
   pnpm('typecheck')
   pnpm('lint')
   pnpm('test')
-  pnpm('build')
+  pnpm(packageVsix ? 'ext:package' : 'build')
 }
 
 async function main() {
   const { values } = parseArgs({
     args: process.argv.slice(2).filter(arg => arg !== '--'),
-    options: { check: { type: 'boolean' }, tag: { type: 'string' }, latest: { type: 'boolean' } },
+    options: { probe: { type: 'boolean' }, package: { type: 'boolean' }, check: { type: 'boolean' }, tag: { type: 'string' }, latest: { type: 'boolean' } },
   })
   if (values.tag !== undefined && (values.latest || !stable.test(values.tag)))
     throw new Error('请单独指定 --tag vX.Y.Z 或 --latest')
   const verified = await resolveRelease(current.tag)
-  verifyPin(current, verified, git(root, 'rev-parse', 'HEAD'))
+  const head = values.probe
+    ? execFileSync('git', ['rev-parse', 'HEAD:upstream/kettu'], { cwd: root, encoding: 'utf8' }).trim()
+    : git(root, 'rev-parse', 'HEAD')
+  verifyPin(current, verified, head)
   console.log(`当前版本 ${current.tag} (${current.commit.slice(0, 8)})`)
   let tag = values.tag
-  if (values.latest) {
+  if (values.latest || (values.probe && !tag)) {
     tag = (await github('/latest')).tag_name
     if (!stable.test(tag))
       throw new Error('最新正式 Release 缺少有效标签')
@@ -95,7 +98,9 @@ async function main() {
   }
   const next = tag === current.tag ? verified : await resolveRelease(tag)
   console.log(`候选版本 ${next.tag} (${next.commit})`)
-  if (values.check) {
+  if (values.check || values.probe) {
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified ${current.tag} (${current.commit}), selected ${next.tag}\n`)
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `tag=${next.tag}\nchanged=${next.tag !== current.tag}\n`)
     return
@@ -103,13 +108,13 @@ async function main() {
   if (next.tag === current.tag) {
     if (git(root, 'rev-parse', 'HEAD') !== current.commit || git(root, 'status', '--porcelain'))
       throw new Error('上游子模块有未提交修改或与版本锁不一致，未执行检查')
-    verify()
+    verify(values.package)
     return
   }
   git(root, 'fetch', '--depth=1', '--no-tags', remote, `refs/tags/${tag}`)
   if (git(root, 'rev-parse', 'FETCH_HEAD^{commit}') !== next.commit)
     throw new Error('下载期间标签指向已变化')
-  applyRelease(root, next, verify)
+  applyRelease(root, next, () => verify(values.package))
   console.log('检查通过。请核对许可与 Web 适配，运行桌面烟测，并将子模块指针、版本锁与双语徽章一起提交。')
 }
 

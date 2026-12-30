@@ -1,27 +1,26 @@
-name: Version and publish Kettu for VS Code
+name: Publish Extension
 
 on:
   push:
     branches: [master]
-
   workflow_dispatch:
     inputs:
-      version:
-        description: Recover a published version (X.Y.Z) from master
-        type: string
+      commit:
+        description: Full merge SHA of an already released Changesets PR (run from master)
         required: true
-
-env:
-  RELEASE_SCRIPT: ${{ github.event_name == 'workflow_dispatch' && 'gate/scripts/release.mjs' || 'scripts/release.mjs' }}
+        type: string
 
 permissions:
   contents: read
 
+env:
+  RELEASE_SCRIPT: ${{ github.event_name == 'workflow_dispatch' && 'gate/scripts/release.mjs' || 'scripts/release.mjs' }}
+
 jobs:
   detect:
     if: github.ref == 'refs/heads/master'
-    timeout-minutes: 10
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -30,68 +29,79 @@ jobs:
       commit: ${{ steps.detect.outputs.commit }}
       original: ${{ steps.detect.outputs.original }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
       - id: detect
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_VERSION: ${{ inputs.version }}
           BEFORE: ${{ github.event.before }}
-        run: node scripts/release.mjs
+          RELEASE_COMMIT: ${{ inputs.commit }}
+        run: node scripts/release.mjs detect
 
   checks:
     needs: detect
     uses: ./.github/workflows/ci.yml
     with:
       commit: ${{ needs.detect.outputs.commit }}
-      original-sha256: ${{ needs.detect.outputs.original }}
+      original: ${{ needs.detect.outputs.original }}
 
   version:
     needs: [detect, checks]
     if: github.event_name == 'push' && needs.detect.outputs.version == ''
-    timeout-minutes: 15
     runs-on: ubuntu-latest
-    concurrency: changesets-master
+    timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: write
+    concurrency: changesets-master
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Skip outdated runs when master has advanced
+      - name: Check master immediately before updating the version PR
         id: head
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
           echo "sha=$current" >> "$GITHUB_OUTPUT"
-      - uses: changesets/action@v2
+      - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2
+        id: changesets
         env:
           GITHUB_TOKEN: ${{ github.token }}
         if: steps.head.outputs.sha == github.sha
         with:
           version-script: pnpm version:packages
-          pr-title: 'chore: release Kettu for VS Code'
-          commit-message: 'chore: version Kettu for VS Code'
+          pr-title: 'chore: 发布新版本'
+          commit-message: 'chore: 发布新版本'
           create-github-releases: false
           push-git-tags: false
+      - name: Summarize version PR
+        if: steps.head.outputs.sha == github.sha
+        env:
+          PR: ${{ steps.changesets.outputs.pr-number }}
+        run: |
+          if [[ -n "$PR" ]]; then
+            echo "Version PR [#$PR]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No pending version changes." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   release:
     needs: [detect, checks]
-    if: needs.detect.outputs.version != ''
+    if: github.ref == 'refs/heads/master' && needs.detect.outputs.version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -102,7 +112,7 @@ jobs:
       commit: ${{ needs.detect.outputs.commit }}
       sha256: ${{ needs.checks.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.detect.outputs.commit }}
           fetch-depth: 1
@@ -110,14 +120,14 @@ jobs:
       # Historical packages must still go through the current master's recovery checks.
       - &gate
           if: github.event_name == 'workflow_dispatch'
-          uses: actions/checkout@v5
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
           with:
             ref: ${{ github.sha }}
             path: gate
             sparse-checkout: scripts/release.mjs
             sparse-checkout-cone-mode: false
             persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
@@ -126,7 +136,7 @@ jobs:
         env:
           ARTIFACT_ID: ${{ needs.checks.outputs.artifact-id }}
         run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.checks.outputs.artifact-id }}
           merge-multiple: true
@@ -136,8 +146,16 @@ jobs:
           COMMIT: ${{ needs.detect.outputs.commit }}
           VERSION: ${{ needs.detect.outputs.version }}
           SHA256: ${{ needs.checks.outputs.sha256 }}
-          ORIGINAL_SHA256: ${{ needs.detect.outputs.original }}
+          ORIGINAL: ${{ needs.detect.outputs.original }}
         run: node "$RELEASE_SCRIPT" publish
+      - name: Summarize verified release
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+          COMMIT: ${{ needs.detect.outputs.commit }}
+          SHA256: ${{ needs.checks.outputs.sha256 }}
+        run: |
+          echo "[v$VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION) · $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          echo "VSIX SHA256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
 
   marketplace:
     name: Publish to VS Code Marketplace
@@ -150,16 +168,16 @@ jobs:
       id-token: write
     steps:
       - &checkout
-          uses: actions/checkout@v5
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
           with:
             ref: ${{ needs.release.outputs.commit }}
             fetch-depth: 1
             persist-credentials: false
       - *gate
       - &pnpm
-          uses: pnpm/action-setup@v6
-      - &node
-          uses: actions/setup-node@v5
+          uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - &cached-node
+          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
           with:
             node-version: 24
             cache: pnpm
@@ -183,19 +201,25 @@ jobs:
     timeout-minutes: 15
     concurrency: open-vsx-${{ needs.release.outputs.version }}
     steps:
+      - name: Check publishing credentials
+        id: auth
+        env:
+          TOKEN: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [[ -n "$TOKEN" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::OVSX_PAT is not configured. Skipping publication."
+          fi
       - *checkout
       - *gate
       - *pnpm
-      - *node
+      - *cached-node
       - *install
       - *download
       - run: pnpm check:vsix
       - name: Publish VSIX to Open VSX
+        if: steps.auth.outputs.enabled
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          if [[ -z "$OVSX_PAT" ]]; then
-            echo "::error::Configure the OVSX_PAT repository secret and re-run this job."
-            exit 1
-          fi
-          pnpm exec ovsx publish "$VSIX" --skip-duplicate
+        run: pnpm exec ovsx publish "$VSIX" --skip-duplicate

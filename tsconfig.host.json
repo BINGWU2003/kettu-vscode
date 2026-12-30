@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src",
+    "shared",
+    "test",
+    "tsdown.config.ts"
+  ]
+}
