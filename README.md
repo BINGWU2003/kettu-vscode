@@ -4,7 +4,7 @@
 
 **English** · [简体中文](https://github.com/BINGWU2003/kettu-vscode/blob/master/README.zh-CN.md)
 
-[![Kettu v0.2.0](https://img.shields.io/badge/Kettu-v0.2.0-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.2.0)
+[![Kettu v0.2.1](https://img.shields.io/badge/Kettu-v0.2.1-27864a)](https://github.com/KettuAI/Kettu/releases/tag/v0.2.1)
 
 Continue your local [Kettu Desktop](https://github.com/KettuAI/Kettu) conversations in the VS Code sidebar or an editor tab. Pair once across both views, press **Alt+J** (**Option+J** on macOS) to reference files or selections in your draft, and jump back to local files or native VS Code diffs from chat.
 
