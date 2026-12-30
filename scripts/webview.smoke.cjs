@@ -27,8 +27,12 @@ exports.run = async function () {
     }
     throw new Error('Kettu Webview did not reach the expected state')
   }
-  const channel = f => f.locator('html').getAttribute('data-channel', { timeout: 400 })
-  const paired = f => f.evaluate(() => Boolean(document.documentElement.dataset.channel && document.body.textContent.includes('VSCodeSmoke')))
+  const channel = f => f.locator('html[data-channel]:not([data-channel=""])').getAttribute('data-channel', { timeout: 5000 })
+  // Pairing and reload can replace the document between two separate reads.
+  const paired = (f, previous) => f.evaluate((excluded) => {
+    const current = document.documentElement.dataset.channel
+    return Boolean(current && !excluded.includes(current) && document.body.textContent.includes('VSCodeSmoke'))
+  }, previous)
   const composerText = async f => (await f.locator('[contenteditable=true]:visible').last().textContent()) || ''
 
   async function waitForSessionRow(targetFrame, title) {
@@ -64,12 +68,11 @@ exports.run = async function () {
     const first = frame
     // Pairing replaces the document. Wait for the session row in the new document.
     await waitForSessionRow(first, 'VSCodeSmoke')
-    const second = await waitForView(async f => f !== first && await paired(f))
+    const previous = first === initialSidebar ? [originalEditorChannel] : []
+    const second = await waitForView(async f => f !== first && await paired(f, previous))
     const sidebarFrame = first === initialSidebar ? first : second
     const editorFrame = first === initialEditor ? first : second
     frame = editorFrame
-    if (first === initialSidebar && await channel(editorFrame) === originalEditorChannel)
-      throw new Error('Waiting editor did not switch to the approved device')
     console.log('The already open second view connected automatically')
 
     // Stage 3: Verify workspace auto-matching automatically opened the workspace's latest session
@@ -283,7 +286,7 @@ exports.run = async function () {
     // Reload recovery + dual-view host verification
     const tokens = await Promise.all([channel(sidebarFrame), channel(editorFrame)])
     await vscode.commands.executeCommand('kettu.reload')
-    const restored = async f => await paired(f) && !tokens.includes(await channel(f))
+    const restored = f => paired(f, tokens)
     const other = await waitForView(restored)
     frame = await waitForView(async f => f !== other && await restored(f))
     console.log('Recovered both session lists without pairing again')
