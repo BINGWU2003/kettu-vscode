@@ -22,6 +22,11 @@ export function validateRelease(release, tag, refs) {
   return { tag, commit }
 }
 
+export function verifyPin(current, verified, head) {
+  if (verified.tag !== current.tag || verified.commit !== current.commit || head !== current.commit)
+    throw new Error('当前版本锁与远端 Release 或子模块不一致')
+}
+
 export function refreshBadge(text, tag) {
   const badge = /^\[!\[Kettu v\d+\.\d+\.\d+\]\(https:\/\/img\.shields\.io\/badge\/Kettu-v\d+\.\d+\.\d+-27864a\)\]\(https:\/\/github\.com\/KettuAI\/Kettu\/releases\/tag\/v\d+\.\d+\.\d+\)$/gm
   if (!stable.test(tag) || text.match(badge)?.length !== 1)

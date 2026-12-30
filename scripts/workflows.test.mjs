@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { it } from 'vitest'
+import { parse } from 'yaml'
+
+function workflow(name) {
+  return parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'))
+}
+
+const ci = workflow('ci')
+const release = workflow('release')
+const upstream = workflow('upstream')
+const expression = value => `\${{ ${value} }}`
+const runs = job => job.steps.map(step => step.run).join('\n')
+const action = (job, name) => job.steps.find(step => step.uses?.startsWith(`${name}@`))
+
+it('runs master once, cancels only stale PRs and builds all three desktop platforms', () => {
+  assert.deepEqual(Object.keys(ci.on).sort(), ['pull_request', 'workflow_call', 'workflow_dispatch'])
+  assert.deepEqual(release.on.push.branches, ['master'])
+  assert.match(ci.concurrency.group, /pull_request.number \|\| github.run_id/)
+  assert.equal(ci.concurrency['cancel-in-progress'], expression('github.event_name == \'pull_request\''))
+  assert.deepEqual(Object.values(ci.jobs).map(job => job['runs-on']).sort(), ['macos-15-intel', 'ubuntu-latest', 'windows-latest'])
+  for (const workflow of [ci, release, upstream]) {
+    assert.deepEqual(workflow.permissions, { contents: 'read' })
+    for (const job of Object.values(workflow.jobs)) {
+      if (!job.uses)
+        assert(job['timeout-minutes'] > 0 && job['timeout-minutes'] <= 45)
+    }
+  }
+  for (const job of Object.values(ci.jobs)) {
+    assert.equal(action(job, 'actions/checkout').with['fetch-depth'], 1)
+    assert.equal(action(job, 'actions/setup-node').with.cache, 'pnpm')
+    assert.match(runs(job), /pnpm setup:upstream[\s\S]*pnpm typecheck[\s\S]*pnpm test/)
+    if (job !== ci.jobs.linux)
+      assert.match(runs(job), /pnpm build/)
+  }
+})
+
+it('uses one immutable VSIX by ID, including PRs, and tests its extracted extension twice', () => {
+  const { linux, windows } = ci.jobs
+  const upload = action(linux, 'actions/upload-artifact')
+  assert.equal(upload.if, undefined)
+  assert.match(upload.with.name, /github.run_attempt/)
+  assert(!upload.with.overwrite)
+  assert.equal(Object.values(ci.jobs).map(runs).join('\n').match(/pnpm ext:package/g).length, 1)
+  assert.match(linux.steps.find(s => s.run === 'pnpm ext:package').if, /!inputs.original-sha256/)
+  assert.match(runs(linux), /FETCH_HEAD\^\{commit\}[\s\S]*gh release download[\s\S]*sha256sum --check[\s\S]*pnpm check:vsix/)
+  for (const key of ['artifact-id', 'sha256'])
+    assert.equal(ci.on.workflow_call.outputs[key].value, expression(`jobs.linux.outputs.${key}`))
+  assert.equal(windows.needs, 'linux')
+  assert.equal(action(windows, 'actions/download-artifact').with['artifact-ids'], expression('needs.linux.outputs.artifact-id'))
+  assert.equal(windows.steps.find(s => s.env?.SHA256).env.SHA256, expression('needs.linux.outputs.sha256'))
+  assert.match(runs(windows), /Get-FileHash -Algorithm SHA256.*-ne \$env:SHA256[\s\S]+throw[\s\S]+ExtractToDirectory[\s\S]+Resolve-Path.*'extension'[\s\S]+KETTU_SMOKE_EXTENSION_PATH=.*GITHUB_ENV/)
+  assert.match(runs(windows), /VSCODE_EXE[\s\S]+Remove-Item Env:KETTU_SMOKE_EDITOR_FIRST.*\npnpm test:integration\nif \(\$LASTEXITCODE -ne 0\).*exit.*\n\$env:KETTU_SMOKE_EDITOR_FIRST = '1'\npnpm test:integration/)
+})
+
+it('gates changesets and release on complete CI and retries each market from the original', () => {
+  const { detect, checks, version, marketplace } = release.jobs
+  const publish = release.jobs.release
+  assert.equal(detect.if, 'github.ref == \'refs/heads/master\'')
+  assert(release.on.workflow_dispatch.inputs.version.required)
+  assert.equal(checks.uses, './.github/workflows/ci.yml')
+  assert.equal(checks.with['original-sha256'], expression('needs.detect.outputs.original'))
+  assert.deepEqual(version.needs, ['detect', 'checks'])
+  assert.match(version.if, /github.event_name == 'push'/)
+  assert.match(version.steps.at(-2).run, /commits\/master/)
+  assert.equal(action(version, 'changesets/action').if, 'steps.head.outputs.sha == github.sha')
+  assert.deepEqual(publish.needs, ['detect', 'checks'])
+  assert.match(publish.concurrency, /needs.detect.outputs.version/)
+  assert.equal(action(publish, 'actions/download-artifact').with['artifact-ids'], expression('needs.checks.outputs.artifact-id'))
+  assert.equal(publish.steps.at(-1).env.SHA256, expression('needs.checks.outputs.sha256'))
+  assert.match(runs(publish), /RELEASE_SCRIPT" publish/)
+  assert.deepEqual(Object.values(release.jobs).filter(j => j.permissions?.['id-token'] === 'write'), [marketplace])
+  assert.match(runs(marketplace), /--oidc/)
+  assert.match(runs(release.jobs['open-vsx']), /-z "\$OVSX_PAT"[\s\S]+exit 1/)
+  for (const job of [marketplace, release.jobs['open-vsx']]) {
+    assert.equal(job.needs, 'release')
+    assert.match(runs(job), /RELEASE_SCRIPT" download[\s\S]*pnpm check:vsix[\s\S]*--skip-duplicate/)
+    assert.equal(job.steps.find(s => s.env?.SHA256).env.SHA256, expression('needs.release.outputs.sha256'))
+    assert.doesNotMatch(runs(job), /ext:package|--clobber/)
+  }
+})
+
+it('probes before installing, supports explicit tags and force, and schedules pinned ARM builds', () => {
+  const { compatibility } = upstream.jobs
+  const arm = upstream.jobs['pinned-arm64']
+  assert.equal(upstream.on.workflow_dispatch.inputs.force.default, false)
+  assert.match(runs(compatibility), /--check --latest[\s\S]*--check --tag "\$TAG"[\s\S]*pnpm install/)
+  for (const step of compatibility.steps.slice(-2))
+    assert.equal(step.if, 'steps.probe.outputs.changed == \'true\' || inputs.force')
+  assert.equal(compatibility.steps.at(-1).env.TAG, expression('steps.probe.outputs.tag'))
+  assert.equal(arm['runs-on'], 'macos-15')
+  assert(upstream.on.schedule.some(({ cron }) => arm.if.includes(cron)))
+  assert.match(runs(arm), /uname -m.*arm64[\s\S]*--check --tag.*\.kettu-release.json[\s\S]*pnpm setup:upstream[\s\S]*pnpm build/)
+})
+
+it('requires a single positive artifact ID before either download', () => {
+  for (const job of [ci.jobs.windows, release.jobs.release]) {
+    const download = action(job, 'actions/download-artifact')
+    const guard = job.steps[job.steps.indexOf(download) - 1]
+    assert.equal(guard.env.ARTIFACT_ID, download.with['artifact-ids'])
+    assert.equal(guard.shell, 'bash')
+    assert.equal(guard.run, '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]')
+  }
+})

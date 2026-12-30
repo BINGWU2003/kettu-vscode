@@ -3,50 +3,147 @@ name: CI
 on:
   pull_request:
     branches: [master]
+  workflow_dispatch:
   workflow_call:
     inputs:
-      version:
+      commit:
+        type: string
+        required: true
+      original-sha256:
         type: string
         default: ''
+    outputs:
+      artifact-id:
+        value: ${{ jobs.linux.outputs.artifact-id }}
+      sha256:
+        value: ${{ jobs.linux.outputs.sha256 }}
 
 permissions:
   contents: read
 
+concurrency:
+  group: kettu-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm setup:upstream
+      - &checkout
+          uses: actions/checkout@v5
+          with:
+            ref: ${{ inputs.commit || github.sha }}
+            fetch-depth: 1
+            persist-credentials: false
+      - &pnpm
+          uses: pnpm/action-setup@v6
+      - &node
+          uses: actions/setup-node@v5
+          with:
+            node-version: 24
+            cache: pnpm
+      - &install
+          run: pnpm install --frozen-lockfile
+      - &upstream
+          run: pnpm setup:upstream
       - name: Check upstream tag against the pinned commit
-        if: runner.os == 'Linux'
         run: |
           tag=$(jq -er .tag .kettu-release.json)
           commit=$(jq -er .commit .kettu-release.json)
-          git -C upstream/kettu fetch --depth=1 origin "refs/tags/$tag"
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git -C upstream/kettu fetch --no-tags --depth=1 origin "refs/tags/$tag"
           test "$(git -C upstream/kettu rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
-      - if: runner.os == 'Linux'
-        run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - if: runner.os != 'Linux'
-        run: pnpm build
-      - if: runner.os == 'Linux'
+          test "$(git -C upstream/kettu rev-parse HEAD)" = "$commit"
+      - run: pnpm lint
+      - &typecheck
+          run: pnpm typecheck
+      - &test
+          run: pnpm test
+      - if: ${{ !inputs.original-sha256 }}
         run: pnpm ext:package
-      - name: Test in desktop VS Code
-        if: runner.os == 'Windows'
+      - name: Re-test the original release on retries
+        if: inputs.original-sha256 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ inputs.original-sha256 }}
+        run: |
+          version=$(jq -er .version package.json)
+          vsix="kettu-vscode-$version.vsix"
+          gh release download "v$version" --pattern "$vsix"
+          echo "$SHA256  $vsix" | sha256sum --check
+      - if: inputs.original-sha256 != ''
+        run: |
+          pnpm build
+          pnpm check:vsix
+      - id: digest
+        run: |
+          vsix="kettu-vscode-$(jq -er .version package.json).vsix"
+          sha=$(sha256sum "$vsix" | cut -d ' ' -f 1)
+          echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "$vsix SHA256: $sha" >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: checked-vsix-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.digest.outputs.vsix }}
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *upstream
+      - *typecheck
+      - *test
+      - run: pnpm build
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *upstream
+      - *typecheck
+      - *test
+      - run: pnpm build
+      - name: Require the tested Linux artifact ID
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.linux.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.linux.outputs.artifact-id }}
+          merge-multiple: true
+      - name: Verify and extract the Linux VSIX
+        shell: pwsh
+        env:
+          SHA256: ${{ needs.linux.outputs.sha256 }}
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $vsix = (Resolve-Path "kettu-vscode-$version.vsix").Path
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $vsix).Hash -ne $env:SHA256) {
+            throw 'VSIX SHA256 mismatch'
+          }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'checked-vsix'
+          [IO.Compression.ZipFile]::ExtractToDirectory($vsix, $unpacked)
+          $extension = (Resolve-Path (Join-Path $unpacked 'extension')).Path
+          "KETTU_SMOKE_EXTENSION_PATH=$extension" >> $env:GITHUB_ENV
+      - name: Test both pairing orders in desktop VS Code
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
@@ -54,12 +151,8 @@ jobs:
           Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $archive
           Expand-Archive -LiteralPath $archive -DestinationPath $folder
           $env:VSCODE_EXE = Join-Path $folder 'Code.exe'
+          Remove-Item Env:KETTU_SMOKE_EDITOR_FIRST -ErrorAction SilentlyContinue
           pnpm test:integration
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux' && inputs.version != ''
-        with:
-          name: checked-vsix
-          path: kettu-vscode-${{ inputs.version }}.vsix
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:KETTU_SMOKE_EDITOR_FIRST = '1'
+          pnpm test:integration
