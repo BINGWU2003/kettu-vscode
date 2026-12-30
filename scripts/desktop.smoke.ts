@@ -118,6 +118,7 @@ it('pairs a fresh VS Code profile and continues a Kettu session', async () => {
   const app = spawn(code, [
     '--disable-extensions',
     '--disable-gpu',
+    ...(process.platform === 'linux' && env.GITHUB_ACTIONS === 'true' ? ['--no-sandbox', '--password-store=basic'] : []),
     '--skip-welcome',
     '--skip-release-notes',
     '--disable-workspace-trust',
