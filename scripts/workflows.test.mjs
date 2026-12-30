@@ -28,16 +28,20 @@ it('runs master once, cancels only stale PRs and builds all three desktop platfo
     }
   }
   for (const job of Object.values(ci.jobs)) {
+    assert.equal(job.needs, undefined)
+    assert.equal(action(job, 'actions/download-artifact'), undefined)
     assert.equal(action(job, 'actions/checkout').with['fetch-depth'], 1)
     assert.equal(action(job, 'actions/setup-node').with.cache, 'pnpm')
     assert.match(runs(job), /pnpm setup:upstream[\s\S]*pnpm typecheck[\s\S]*pnpm test/)
-    if (job !== ci.jobs.linux)
+    if (job !== ci.jobs.linux) {
       assert.match(runs(job), /pnpm build/)
+      assert.doesNotMatch(runs(job), /test:integration/)
+    }
   }
 })
 
-it('uses one immutable VSIX by ID, including PRs, and tests its extracted extension twice', () => {
-  const { linux, windows } = ci.jobs
+it('tests the extracted Linux VSIX in both pairing orders before uploading it', () => {
+  const { linux } = ci.jobs
   const upload = action(linux, 'actions/upload-artifact')
   assert.equal(upload.if, undefined)
   assert.match(upload.with.name, /github.run_attempt/)
@@ -47,11 +51,15 @@ it('uses one immutable VSIX by ID, including PRs, and tests its extracted extens
   assert.match(runs(linux), /FETCH_HEAD\^\{commit\}[\s\S]*gh release download[\s\S]*sha256sum --check[\s\S]*pnpm check:vsix/)
   for (const key of ['artifact-id', 'sha256'])
     assert.equal(ci.on.workflow_call.outputs[key].value, expression(`jobs.linux.outputs.${key}`))
-  assert.equal(windows.needs, 'linux')
-  assert.equal(action(windows, 'actions/download-artifact').with['artifact-ids'], expression('needs.linux.outputs.artifact-id'))
-  assert.equal(windows.steps.find(s => s.env?.SHA256).env.SHA256, expression('needs.linux.outputs.sha256'))
-  assert.match(runs(windows), /Get-FileHash -Algorithm SHA256.*-ne \$env:SHA256[\s\S]+throw[\s\S]+ExtractToDirectory[\s\S]+Resolve-Path.*'extension'[\s\S]+KETTU_SMOKE_EXTENSION_PATH=.*GITHUB_ENV/)
-  assert.match(runs(windows), /VSCODE_EXE[\s\S]+Remove-Item Env:KETTU_SMOKE_EDITOR_FIRST.*\npnpm test:integration\nif \(\$LASTEXITCODE -ne 0\).*exit.*\n\$env:KETTU_SMOKE_EDITOR_FIRST = '1'\npnpm test:integration/)
+  const smoke = linux.steps.find(s => s.run?.includes('pnpm test:integration'))
+  assert.equal(smoke.if, undefined)
+  assert(!smoke['continue-on-error'])
+  assert.equal(smoke.env.VSIX, expression('steps.digest.outputs.vsix'))
+  assert.equal(smoke.env.SHA256, expression('steps.digest.outputs.sha256'))
+  assert(linux.steps.indexOf(smoke) < linux.steps.indexOf(upload))
+  assert.equal(upload.with.path, smoke.env.VSIX)
+  assert.match(smoke.run, /export VSCODE_EXE=.*\/code[\s\S]*unzip -q "\$VSIX"[\s\S]*export KETTU_SMOKE_EXTENSION_PATH=.*\/extension"/)
+  assert.match(smoke.run, /unset KETTU_SMOKE_EDITOR_FIRST\nxvfb-run -a pnpm test:integration\nKETTU_SMOKE_EDITOR_FIRST=1 xvfb-run -a pnpm test:integration\n.*\$SHA256.*\$VSIX.*sha256sum --check/)
 })
 
 it('gates changesets and release on complete CI and retries each market from the original', () => {
@@ -94,12 +102,11 @@ it('probes before installing, supports explicit tags and force, and schedules pi
   assert.match(runs(arm), /uname -m.*arm64[\s\S]*--check --tag.*\.kettu-release.json[\s\S]*pnpm setup:upstream[\s\S]*pnpm build/)
 })
 
-it('requires a single positive artifact ID before either download', () => {
-  for (const job of [ci.jobs.windows, release.jobs.release]) {
-    const download = action(job, 'actions/download-artifact')
-    const guard = job.steps[job.steps.indexOf(download) - 1]
-    assert.equal(guard.env.ARTIFACT_ID, download.with['artifact-ids'])
-    assert.equal(guard.shell, 'bash')
-    assert.equal(guard.run, '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]')
-  }
+it('requires a single positive artifact ID before the release download', () => {
+  const job = release.jobs.release
+  const download = action(job, 'actions/download-artifact')
+  const guard = job.steps[job.steps.indexOf(download) - 1]
+  assert.equal(guard.env.ARTIFACT_ID, download.with['artifact-ids'])
+  assert.equal(guard.shell, 'bash')
+  assert.equal(guard.run, '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]')
 })

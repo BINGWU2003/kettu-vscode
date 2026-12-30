@@ -49,10 +49,27 @@ pnpm test:integration
 
 ## 持续集成与成品验收
 
-[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。Ubuntu、Windows 和 Intel macOS（`macos-15-intel`）均安装冻结依赖、执行类型检查、单测和构建，Linux 另跑 lint 并核对远端标签解引用、锁定提交与子模块 HEAD。
+[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。Ubuntu、Windows 和 Intel macOS（`macos-15-intel`）三个任务并行启动，均安装冻结依赖、执行类型检查、单测和构建，Linux 另跑 lint 并核对远端标签解引用、锁定提交与子模块 HEAD。
 
 - Linux 的 `pnpm ext:package` 包含构建和 `pnpm check:vsix`，校验扩展版本和包内上游锁定信息。每次尝试独立上传，PR 也上传。工作流传递制品 ID 和 **VSIX 文件本身** 的 SHA-256。已有 Release 时 Linux 构建源码并检查下载的原包，避免重新制包。
-- Windows 按 ID 下载并验摘要，解压至临时目录，再用同一个 `extension/` 跑两轮隔离烟测。手动复现时将 `VSCODE_EXE` 指向本机 VS Code，在项目根目录用 PowerShell 执行以下命令，`$expected` 为 Linux 运行摘要中的 SHA-256。
+- Linux 下载稳定版 VS Code，解压本次 VSIX，在 Xvfb 下用同一个 `extension/` 依次验证侧边栏优先和编辑器优先配对。两轮分别使用隔离配置。测试通过且原包 SHA-256 不变后才上传，失败会阻止发布。Windows 与 macOS 独立执行跨平台检查。
+
+在 Linux 上复现两轮桌测时，请安装 Xvfb 和 xauth，将 `VSCODE_EXE` 指向 VS Code 的实际可执行文件，将 `VSIX` 指向待测安装包，并在项目根目录用 Bash 执行以下命令。
+
+```bash
+(
+  set -eu
+  test -x "$VSCODE_EXE"
+  dir=$(mktemp -d)
+  unzip -q "$VSIX" 'extension/*' -d "$dir"
+  export KETTU_SMOKE_EXTENSION_PATH="$dir/extension"
+  unset KETTU_SMOKE_EDITOR_FIRST
+  xvfb-run -a pnpm test:integration
+  KETTU_SMOKE_EDITOR_FIRST=1 xvfb-run -a pnpm test:integration
+)
+```
+
+在 Windows 上手动复现时，将 `VSCODE_EXE` 指向本机 VS Code，在项目根目录用 PowerShell 执行以下命令，`$expected` 为 Linux 运行摘要中的 SHA-256。
 
 ```powershell
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
@@ -94,7 +111,7 @@ if ($LASTEXITCODE) { throw 'Editor-first test failed' }
 1. 用户可见改动运行 `pnpm changeset`（选 `kettu-vscode`，写英文说明），随代码合入 `master`（纯内部维护可不加）。
 2. 三平台 CI 通过后再次确认远端 `master` 仍指向本次提交，再创建/更新 `changeset-release/master` 版本 PR；核对版本号、`CHANGELOG.md` 与许可条款后合并（禁止手改版本或打标签）。
 3. 仅同仓已合并到 `master` 的版本 PR 的精确合并提交可以发版。稳定版本必须相对上一版本和合并前第一父提交严格递增，不能遗留 Changeset，首条更新说明须匹配版本且非空，上游锁必须匹配 gitlink。
-4. Windows 桌测与发布下载前均要求唯一的正整数产物 ID。全部 CI 通过后按版本串行创建正式 Release，记录 `SHA256: <摘要>`，回读标签、目标提交、发布状态和原包。Marketplace 与 Open VSX 并行下载并校验同一原件，各自按版本串行，重复版本跳过。
+4. 发布任务按唯一的正整数产物 ID 下载 Linux 已验收的安装包并复核摘要。全部 CI 通过后按版本串行创建正式 Release，记录 `SHA256: <摘要>`，回读标签、目标提交、发布状态和原包。Marketplace 与 Open VSX 并行下载并校验同一原件，各自按版本串行，重复版本跳过。
 
 **凭据与恢复备忘**：仓库需开启 `Allow GitHub Actions to create and approve pull requests`；Marketplace 在发布者后台为 `BINGWU2003` 配置 Trusted Publishing（仓库 `kettu-vscode`、工作流 `release.yml`、Environment 留空，使用 OIDC）；Open VSX 配置仓库 Secret `OVSX_PAT`。单市场发布失败修复凭据后直接 **Re-run failed jobs**（`--skip-duplicate` 会跳过已发布目标）；缺少 `OVSX_PAT` 时 Open VSX 会失败，补齐后重试。
 

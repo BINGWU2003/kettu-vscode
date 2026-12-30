@@ -86,6 +86,23 @@ jobs:
           echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
           echo "$vsix SHA256: $sha" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test both pairing orders in desktop VS Code
+        shell: bash
+        env:
+          VSIX: ${{ steps.digest.outputs.vsix }}
+          SHA256: ${{ steps.digest.outputs.sha256 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/vscode"
+          curl -fsSL --retry 3 https://update.code.visualstudio.com/latest/linux-x64/stable -o "$RUNNER_TEMP/vscode.tar.gz"
+          tar -xzf "$RUNNER_TEMP/vscode.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/vscode"
+          export VSCODE_EXE="$RUNNER_TEMP/vscode/code"
+          test -x "$VSCODE_EXE"
+          unzip -q "$VSIX" 'extension/*' -d "$RUNNER_TEMP/checked-vsix"
+          export KETTU_SMOKE_EXTENSION_PATH="$RUNNER_TEMP/checked-vsix/extension"
+          unset KETTU_SMOKE_EDITOR_FIRST
+          xvfb-run -a pnpm test:integration
+          KETTU_SMOKE_EDITOR_FIRST=1 xvfb-run -a pnpm test:integration
+          echo "$SHA256  $VSIX" | sha256sum --check
       - id: upload
         uses: actions/upload-artifact@v7
         with:
@@ -97,7 +114,7 @@ jobs:
   macos:
     runs-on: macos-15-intel
     timeout-minutes: 35
-    steps:
+    steps: &platform-checks
       - *checkout
       - *pnpm
       - *node
@@ -108,51 +125,6 @@ jobs:
       - run: pnpm build
 
   windows:
-    needs: linux
     runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - *checkout
-      - *pnpm
-      - *node
-      - *install
-      - *upstream
-      - *typecheck
-      - *test
-      - run: pnpm build
-      - name: Require the tested Linux artifact ID
-        shell: bash
-        env:
-          ARTIFACT_ID: ${{ needs.linux.outputs.artifact-id }}
-        run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.linux.outputs.artifact-id }}
-          merge-multiple: true
-      - name: Verify and extract the Linux VSIX
-        shell: pwsh
-        env:
-          SHA256: ${{ needs.linux.outputs.sha256 }}
-        run: |
-          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-          $vsix = (Resolve-Path "kettu-vscode-$version.vsix").Path
-          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $vsix).Hash -ne $env:SHA256) {
-            throw 'VSIX SHA256 mismatch'
-          }
-          $unpacked = Join-Path $env:RUNNER_TEMP 'checked-vsix'
-          [IO.Compression.ZipFile]::ExtractToDirectory($vsix, $unpacked)
-          $extension = (Resolve-Path (Join-Path $unpacked 'extension')).Path
-          "KETTU_SMOKE_EXTENSION_PATH=$extension" >> $env:GITHUB_ENV
-      - name: Test both pairing orders in desktop VS Code
-        shell: pwsh
-        run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
-          $folder = Join-Path $env:RUNNER_TEMP 'vscode'
-          Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $archive
-          Expand-Archive -LiteralPath $archive -DestinationPath $folder
-          $env:VSCODE_EXE = Join-Path $folder 'Code.exe'
-          Remove-Item Env:KETTU_SMOKE_EDITOR_FIRST -ErrorAction SilentlyContinue
-          pnpm test:integration
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:KETTU_SMOKE_EDITOR_FIRST = '1'
-          pnpm test:integration
+    timeout-minutes: 35
+    steps: *platform-checks
