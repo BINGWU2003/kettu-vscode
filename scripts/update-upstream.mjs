@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { applyRelease, git, pin, remote, stable, validateRelease } from './upstream.mjs'
+import { applyRelease, git, pin, remote, stable, validateRelease, verifyPin } from './upstream.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const current = JSON.parse(readFileSync(new URL(`../${pin}`, import.meta.url), 'utf8'))
@@ -63,12 +63,14 @@ async function main() {
   if (values.tag !== undefined && (values.latest || !stable.test(values.tag)))
     throw new Error('请单独指定 --tag vX.Y.Z 或 --latest')
   const verified = await resolveRelease(current.tag)
-  if (verified.commit !== current.commit)
-    throw new Error('当前版本锁与远端 Release 不一致')
+  verifyPin(current, verified, git(root, 'rev-parse', 'HEAD'))
   console.log(`当前版本 ${current.tag} (${current.commit.slice(0, 8)})`)
   let tag = values.tag
-  if (values.latest)
+  if (values.latest) {
     tag = (await github('/latest')).tag_name
+    if (!stable.test(tag))
+      throw new Error('最新正式 Release 缺少有效标签')
+  }
   if (!tag) {
     const list = (await github('?per_page=50')).filter(r => !r.draft && !r.prerelease && stable.test(r.tag_name)).slice(0, 20)
     list.forEach((r, i) => console.log(`${i + 1}. ${r.tag_name}  ${r.published_at.slice(0, 10)}`))
@@ -93,8 +95,11 @@ async function main() {
   }
   const next = tag === current.tag ? verified : await resolveRelease(tag)
   console.log(`候选版本 ${next.tag} (${next.commit})`)
-  if (values.check)
+  if (values.check) {
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `tag=${next.tag}\nchanged=${next.tag !== current.tag}\n`)
     return
+  }
   if (next.tag === current.tag) {
     if (git(root, 'rev-parse', 'HEAD') !== current.commit || git(root, 'status', '--porcelain'))
       throw new Error('上游子模块有未提交修改或与版本锁不一致，未执行检查')

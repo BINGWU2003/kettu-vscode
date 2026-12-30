@@ -47,9 +47,35 @@ pnpm test:integration
 
 发版与升级前须使用日常 Kettu Desktop 与真实 Agent 核对：工具审批、取消生成、双端实时同步，以及升级后旧配对记录无感恢复；无法执行的检查须明确说明。
 
+## 持续集成与成品验收
+
+[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。Ubuntu、Windows 和 Intel macOS（`macos-15-intel`）均安装冻结依赖、执行类型检查、单测和构建，Linux 另跑 lint 并核对远端标签解引用、锁定提交与子模块 HEAD。
+
+- Linux 的 `pnpm ext:package` 包含构建和 `pnpm check:vsix`，校验扩展版本和包内上游锁定信息。每次尝试独立上传，PR 也上传。工作流传递制品 ID 和 **VSIX 文件本身** 的 SHA-256。已有 Release 时 Linux 构建源码并检查下载的原包，避免重新制包。
+- Windows 按 ID 下载并验摘要，解压至临时目录，再用同一个 `extension/` 跑两轮隔离烟测。手动复现时将 `VSCODE_EXE` 指向本机 VS Code，在项目根目录用 PowerShell 执行以下命令，`$expected` 为 Linux 运行摘要中的 SHA-256。
+
+```powershell
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+$vsix = (Resolve-Path "kettu-vscode-$version.vsix").Path
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $vsix).Hash -ne $expected) { throw 'VSIX SHA256 mismatch' }
+$dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+[IO.Compression.ZipFile]::ExtractToDirectory($vsix, $dir)
+$env:KETTU_SMOKE_EXTENSION_PATH = (Resolve-Path (Join-Path $dir 'extension')).Path
+Remove-Item Env:KETTU_SMOKE_EDITOR_FIRST -ErrorAction SilentlyContinue
+pnpm test:integration
+if ($LASTEXITCODE) { throw 'Sidebar-first test failed' }
+$env:KETTU_SMOKE_EDITOR_FIRST = '1'
+pnpm test:integration
+if ($LASTEXITCODE) { throw 'Editor-first test failed' }
+```
+
+首轮必须移除变量，字符串 `0` 也会启用编辑器优先。修改工作流后运行 `actionlint` 和 `pnpm test`，后者包含工作流、发版失败与重试、上游锁定与回滚回归。
+
 ## 上游基线升级与回滚
 
 锁定版本记录在 [.kettu-release.json](../.kettu-release.json) 与 `upstream/kettu`（详见 [scripts/update-upstream.mjs](../scripts/update-upstream.mjs)，定时只读巡检见 [upstream.yml](../.github/workflows/upstream.yml)）。
+
+每日巡检先校验当前正式 Release、远程标签指向和子模块 HEAD，再解析最新正式版。版本未变时跳过项目安装与构建。手动运行可指定 `tag`（`vX.Y.Z`），勾选 `force` 可重检相同版本。每周一另用 `macos-15` 确认 ARM64、校验并构建锁定版本，不跟随最新版本。两项巡检只有读取权限，候选升级仅发生在临时检出中。
 
 1. 确保主仓与 `upstream/kettu` 均无未提交改动，运行 `pnpm update:upstream --check` 查看候选正式版。
 2. 执行 `pnpm update:upstream`（或 `--tag vX.Y.Z` / `--latest`）。脚本会自动校验 Release/Tag 哈希、切换子模块、同步更新 `.kettu-release.json` 与双语 README 徽章、安装冻结依赖，并跑完 `typecheck` / `lint` / `test` / `build`（含补丁审计）。
@@ -66,7 +92,10 @@ pnpm test:integration
 发版工作流见 [release.yml](../.github/workflows/release.yml) 与 [scripts/release.mjs](../scripts/release.mjs)。
 
 1. 用户可见改动运行 `pnpm changeset`（选 `kettu-vscode`，写英文说明），随代码合入 `master`（纯内部维护可不加）。
-2. 三平台 CI 通过后自动创建/更新 `changeset-release/master` 版本 PR；核对版本号、`CHANGELOG.md` 与许可条款后合并（禁止手改版本或打标签）。
-3. 合并后 CI 自动校验并发布同一份 VSIX 至 GitHub Releases、VS Code Marketplace 与 Open VSX。
+2. 三平台 CI 通过后再次确认远端 `master` 仍指向本次提交，再创建/更新 `changeset-release/master` 版本 PR；核对版本号、`CHANGELOG.md` 与许可条款后合并（禁止手改版本或打标签）。
+3. 仅同仓已合并到 `master` 的版本 PR 的精确合并提交可以发版。稳定版本必须相对上一版本和合并前第一父提交严格递增，不能遗留 Changeset，首条更新说明须匹配版本且非空，上游锁必须匹配 gitlink。
+4. Windows 桌测与发布下载前均要求唯一的正整数产物 ID。全部 CI 通过后按版本串行创建正式 Release，记录 `SHA256: <摘要>`，回读标签、目标提交、发布状态和原包。Marketplace 与 Open VSX 并行下载并校验同一原件，各自按版本串行，重复版本跳过。
 
-**凭据与恢复备忘**：仓库需开启 `Allow GitHub Actions to create and approve pull requests`；Marketplace 在发布者后台为 `BINGWU2003` 配置 Trusted Publishing（仓库 `kettu-vscode`、工作流 `release.yml`、Environment 留空，使用 OIDC）；Open VSX 配置仓库 Secret `OVSX_PAT`。单市场发布失败修复凭据后直接 **Re-run failed jobs**（`--skip-duplicate` 会跳过已发布目标）；切勿覆盖已发布标签，需要修复时新增 Changeset。
+**凭据与恢复备忘**：仓库需开启 `Allow GitHub Actions to create and approve pull requests`；Marketplace 在发布者后台为 `BINGWU2003` 配置 Trusted Publishing（仓库 `kettu-vscode`、工作流 `release.yml`、Environment 留空，使用 OIDC）；Open VSX 配置仓库 Secret `OVSX_PAT`。单市场发布失败修复凭据后直接 **Re-run failed jobs**（`--skip-duplicate` 会跳过已发布目标）；缺少 `OVSX_PAT` 时 Open VSX 会失败，补齐后重试。
+
+若需要手动补发市场，在 `master` 上运行 [发布工作流](../.github/workflows/release.yml)，填写已发布版本号（如 `0.4.4`，不含 `v`）。工作流从原标签定位历史提交，再核对其属于主线历史、版本 PR 与正式 Release，使用该提交和原包重跑三平台验收。手动运行不能创建 Release 或更新版本 PR。标签、原提交、正式 Release、摘要和附件任一缺失或冲突都会阻断补发。首次创建前，即使按标签查询返回 404，写入任务也会逐页排查同名草稿或其他 Release。查询失败时停止创建。禁止移动标签或覆盖附件，需要修复时新增 Changeset。

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { applyRelease, git, pin, refreshBadge, validateRelease } from './upstream.mjs'
+import { applyRelease, git, pin, refreshBadge, validateRelease, verifyPin } from './upstream.mjs'
 
 const tag = 'v1.2.3'
 const commit = 'a'.repeat(40)
@@ -75,3 +75,12 @@ it('restores the exact checkout, docs and generated files after failure, then ap
     rmSync(root, { recursive: true, force: true, maxRetries: 3 })
   }
 }, 30000)
+
+it('checks the remote pin and checkout even when the selected tag has not changed', () => {
+  const locked = { tag, commit }
+  const verified = validateRelease(release, tag, refs)
+  verifyPin(locked, verified, commit)
+  expect(() => verifyPin(locked, verified, 'c'.repeat(40))).toThrow()
+  expect(() => verifyPin(locked, { ...verified, commit: 'b'.repeat(40) }, commit)).toThrow()
+  expect(() => verifyPin(locked, { ...verified, tag: 'v1.2.4' }, commit)).toThrow()
+})
