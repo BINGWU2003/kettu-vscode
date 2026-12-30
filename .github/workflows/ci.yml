@@ -111,10 +111,14 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  macos:
-    runs-on: macos-15-intel
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 35
-    steps: &platform-checks
+    steps:
       - *checkout
       - *pnpm
       - *node
@@ -123,8 +127,3 @@ jobs:
       - *typecheck
       - *test
       - run: pnpm build
-
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 35
-    steps: *platform-checks

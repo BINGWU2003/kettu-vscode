@@ -140,7 +140,7 @@ jobs:
         run: node "$RELEASE_SCRIPT" publish
 
   marketplace:
-    name: Visual Studio Marketplace
+    name: Publish to VS Code Marketplace
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -177,7 +177,7 @@ jobs:
       - run: pnpm exec vsce publish --packagePath "$VSIX" --oidc --skip-duplicate
 
   open-vsx:
-    name: Eclipse Open VSX
+    name: Publish to Open VSX
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
