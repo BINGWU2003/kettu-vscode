@@ -49,7 +49,7 @@ pnpm test:integration
 
 ## 持续集成与成品验收
 
-[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。Ubuntu、Windows 和 Intel macOS（`macos-15-intel`）三个任务并行启动，均安装冻结依赖、执行类型检查、单测和构建，Linux 另跑 lint 并核对远端标签解引用、锁定提交与子模块 HEAD。
+[CI](../.github/workflows/ci.yml) 在面向 `master` 的 PR 或手动运行时启动。同一 PR 的新运行取消旧运行。`master` 推送只由发布工作流调用一次 CI。发布流程图中，`checks / linux` 单独运行，`checks / check` 矩阵包含 Windows 和 Intel macOS（`macos-15-intel`）。三个平台并行安装冻结依赖、执行类型检查、单测和构建，Linux 另跑 lint 并核对远端标签解引用、锁定提交与子模块 HEAD。矩阵中任一平台失败不会取消另一平台，三个平台均通过后才能发布。
 
 - Linux 的 `pnpm ext:package` 包含构建和 `pnpm check:vsix`，校验扩展版本和包内上游锁定信息。每次尝试独立上传，PR 也上传。工作流传递制品 ID 和 **VSIX 文件本身** 的 SHA-256。已有 Release 时 Linux 构建源码并检查下载的原包，避免重新制包。
 - Linux 下载稳定版 VS Code，解压本次 VSIX，在 Xvfb 下用同一个 `extension/` 依次验证侧边栏优先和编辑器优先配对。两轮分别使用隔离配置。测试通过且原包 SHA-256 不变后才上传，失败会阻止发布。Windows 与 macOS 独立执行跨平台检查。

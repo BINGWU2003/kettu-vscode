@@ -19,7 +19,11 @@ it('runs master once, cancels only stale PRs and builds all three desktop platfo
   assert.deepEqual(release.on.push.branches, ['master'])
   assert.match(ci.concurrency.group, /pull_request.number \|\| github.run_id/)
   assert.equal(ci.concurrency['cancel-in-progress'], expression('github.event_name == \'pull_request\''))
-  assert.deepEqual(Object.values(ci.jobs).map(job => job['runs-on']).sort(), ['macos-15-intel', 'ubuntu-latest', 'windows-latest'])
+  assert.deepEqual(Object.keys(ci.jobs).sort(), ['check', 'linux'])
+  assert.equal(ci.jobs.linux['runs-on'], 'ubuntu-latest')
+  assert.equal(ci.jobs.check['runs-on'], expression('matrix.os'))
+  assert.deepEqual(ci.jobs.check.strategy.matrix.os, ['windows-latest', 'macos-15-intel'])
+  assert.equal(ci.jobs.check.strategy['fail-fast'], false)
   for (const workflow of [ci, release, upstream]) {
     assert.deepEqual(workflow.permissions, { contents: 'read' })
     for (const job of Object.values(workflow.jobs)) {
