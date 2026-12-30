@@ -31,9 +31,14 @@ exports.run = async function () {
   const paired = f => f.evaluate(() => Boolean(document.documentElement.dataset.channel && document.body.textContent.includes('VSCodeSmoke')))
   const composerText = async f => (await f.locator('[contenteditable=true]:visible').last().textContent()) || ''
 
-  async function openSessionInView(targetFrame, title) {
+  async function waitForSessionRow(targetFrame, title) {
     const row = targetFrame.locator('.ui-as-side__text', { hasText: new RegExp(`^${title}$`) }).first()
     await row.waitFor({ state: 'attached', timeout: 20000 })
+    return row
+  }
+
+  async function openSessionInView(targetFrame, title) {
+    const row = await waitForSessionRow(targetFrame, title)
     await row.evaluate((el) => {
       const clickable = el.closest('button, a, [role="button"], [role="option"], [role="treeitem"]') || el
       clickable.click()
@@ -57,7 +62,8 @@ exports.run = async function () {
     await field.press('Enter')
     console.log('Pairing submitted')
     const first = frame
-    await frame.waitForFunction(() => document.body.textContent.includes('VSCodeSmoke'), undefined, { timeout: 16000 })
+    // Pairing replaces the document. Wait for the session row in the new document.
+    await waitForSessionRow(first, 'VSCodeSmoke')
     const second = await waitForView(async f => f !== first && await paired(f))
     const sidebarFrame = first === initialSidebar ? first : second
     const editorFrame = first === initialEditor ? first : second
